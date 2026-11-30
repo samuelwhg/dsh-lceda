@@ -27,7 +27,8 @@ dsh plugin --profile <profile> add /path/to/dsh-lceda
 ```
 
 Restart that profile. The bundle's `cordis.patch.yml` inserts the `dsh-lceda` row, so
-the ten `lceda_*` tools and the `lceda-dev` skill appear without hand-editing config.
+the ten `lceda_*` tools and the `lceda-dev` skill appear without hand-editing config. For a
+first install, the full checklist is in [SETUP.md](SETUP.md).
 
 ### Agent preset
 
@@ -67,52 +68,29 @@ Two things bite people:
   `sesDirWin` copy for you, but `projectPath` / `freeroutingJar` should be paths that
   exist on this machine. `exePath` is auto-detected, so a D: or E: install is fine.
 
-## Let an AI install it
+## Ask DSH to install it
 
-Hand this block to an AI agent with shell access on the machine where DSH runs — it
-installs, configures and smoke-tests the plugin without you hunting for document ids:
+Paste this whole block into DeepSeek Harness (the agent needs shell access on the machine
+where DSH runs):
 
-> Install the `dsh-lceda` plugin and get it working on my project.
->
-> 1. Check prerequisites against the Environment section of this README: `node -v`
->    (>= 22.19), `dsh --version` (>= 0.2.2), and that LCEDA Pro is installed on this
->    machine (report its version from `--help`). Ask me which DSH profile to use.
-> 2. Install the `gh` CLI — `lceda_report` uses it to search and file issues. Optional
->    (without it the plugin still records locally and hands you a prefilled issue link),
->    but this is the one dependency a user rarely has: check `gh --version`; if missing,
->    Windows: `winget install --id GitHub.cli`, WSL/Linux: `sudo apt install gh` or the
->    release tarball into `~/.local/bin`, macOS: `brew install gh`. Then have me run
->    `gh auth login` once (or paste a token into `gh auth login --with-token`) and confirm
->    the account can open issues in `reportRepo`.
-> 3. Install into that profile: `dsh plugin --profile <profile> add dsh-lceda`
->    (from a local checkout: build it with `pnpm install && pnpm build`, then `add
->    /path/to/dsh-lceda`). Then confirm the bundle inserted an `id: dsh-lceda` row.
-> 4. Ask me for the `.eprj3` project path and whether this DSH runs several projects in
->    one workspace. Leave `exePath` and `spawnCwd` empty — they are auto-detected
->    (`Program Files{, (x86)}\lceda-pro` on every drive). Only set `exePath` if I say
->    LCEDA Pro lives somewhere unusual.
-> 5. Usually write nothing: a session started in the project folder picks up the only
->    `.eprj3` there. Only when the workspace holds several (or I open a project from
->    elsewhere) write `projectPath` into `<profile>/cordis.patch.yml` under the existing
->    `id: dsh-lceda` row — merge into that row, never add a second one. Leave `pcbUuid`
->    and `schUuid` empty: they are derived from the project file (first board / first
->    schematic page). Only set them when my project has several and I want a specific
->    one — the ids are the keys of `profile.pcbs` / `profile.sheets` in the `.eprj3`,
->    which is plain JSON. Add `freeroutingJar` + `sesDirWin` only if I ask for autorouting.
-> 6. Restart the profile and verify, reporting each result verbatim:
->    `lceda_session {"action":"list"}` (proves the exe resolves; on failure the error
->    lists every path it probed), `lceda_session {"action":"open"}` (must return a
->    session id), `lceda_run {"code":"return Object.keys(eda).filter(k=>k.startsWith('pcb_')).length"}`
->    (must return a positive count for the PCB API surface).
-> 7. Stop before touching the design. `lceda_check` and `lceda_export` are read-only;
->    `lceda_run`, `lceda_pour`, `lceda_sch_wire`, `lceda_sch_netlist` and `lceda_route`
->    can change files — tell me what you would run first and wait for my go-ahead. Read
->    the Red lines section before the first write, and never run a write while my LCEDA
->    Pro GUI has the project open.
->
-> If anything fails, quote the exact error instead of improvising: every failure message
-> names its next step and the README anchor that explains it. Stale sessions are the
-> usual cause — `lceda_session {"action":"clean"}` then retry once.
+```text
+Install the DSH plugin dsh-lceda (headless LCEDA Pro / JLCEDA development) and get me to
+the point where I can open a board.
+
+1. Ask which DSH profile to install into (if unsure, `ls ~/.dsh/profiles` and show me).
+2. Follow https://github.com/samuelwhg/dsh-lceda/blob/main/SETUP.md in order: prerequisites
+   → install (`dsh plugin --profile <profile> add dsh-lceda`) → restart that profile.
+3. After the restart, run the five acceptance checks in SETUP.md and paste each actual
+   output back to me.
+4. If a check fails, `lceda_session {"action":"clean"}` and retry once; if it still fails,
+   stop and quote the error verbatim instead of improvising.
+5. Stop before touching the design: write operations (lceda_run that mutates files,
+   lceda_pour, lceda_sch_wire, lceda_sch_netlist, lceda_route, importChanges) all need my
+   go-ahead first.
+```
+
+The full checklist — prerequisites, configuration, acceptance, upgrade and uninstall — is in
+[SETUP.md](SETUP.md).
 
 ## Configuration
 

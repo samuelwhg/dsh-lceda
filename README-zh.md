@@ -23,7 +23,7 @@ dsh plugin --profile <profile> add /path/to/dsh-lceda
 ```
 
 重启该 profile。bundle 的 `cordis.patch.yml` 会插入 `dsh-lceda` 这一行，十个 `lceda_*`
-工具与 `lceda-dev` skill 自动出现，无需手改配置。
+工具与 `lceda-dev` skill 自动出现，无需手改配置。首次安装的完整检查表见 [SETUP.md](SETUP.md)。
 
 ### 预设
 
@@ -60,45 +60,23 @@ dsh plugin --profile <profile> add /path/to/dsh-lceda
   但 `projectPath` / `freeroutingJar` 得是本机真实存在的路径。`exePath` 自动探测，
   装在 D: 或 E: 盘都没关系。
 
-## 让 AI 自己装
+## 让 DSH 自己装
 
-把下面这段整块交给一台能在 DSH 所在机器上执行命令的 AI——它会装好、配好并冒烟验证，
-不用你自己去找文档 id：
+整段复制给 DeepSeek Harness（它需要有这台机器的命令执行权限）：
 
-> 安装 `dsh-lceda` 插件，并让它在我的工程上跑通。
->
-> 1. 先查前置条件：`node -v`（>= 22.19）、`dsh --version`（>= 0.2.2），以及本机是否装了
->    LCEDA 专业版。问清我要装进哪个 DSH profile。
-> 2. 装 `gh` CLI——`lceda_report` 用它查和报 issue。可选（没装也能用：插件仍会本地记录并给你
->    预填好的 issue 链接），但这是用户机器上最常缺的一个依赖：先 `gh --version`；缺就
->    Windows 用 `winget install --id GitHub.cli`，WSL/Linux 用 `sudo apt install gh`（或下
->    release tarball 放进 `~/.local/bin`），macOS 用 `brew install gh`。然后让我执行一次
->    `gh auth login`（或把 token 喂给 `gh auth login --with-token`），并确认该账号能在
->    `reportRepo` 里开 issue。
-> 3. 装进该 profile——从 git：
->    `dsh plugin --profile <profile> add dsh-lceda`
->    （本地目录则 `add /path/to/dsh-lceda`）。装完确认 bundle 插入了 `id: dsh-lceda` 那一行。
-> 4. 问我要 `.eprj3` 工程路径，以及这个 DSH 的同一个工作区里是否放着多个工程。`exePath` 与
->    `spawnCwd` 留空——会按各盘 `Program Files{, (x86)}\lceda-pro` 自动探测。只有我说 LCEDA
->    装在非常规位置时才显式设 `exePath`。
-> 5. 一般什么都不用写：在工程文件夹里开会话，插件就用那里唯一的 `.eprj3`。只有工作区里有多个
->    工程（或我要从别处打开工程）时，才把 `projectPath` 写进 `<profile>/cordis.patch.yml` 里
->    已有的 `id: dsh-lceda` 行——合并进那一行，绝不要再加一行。`pcbUuid` / `schUuid` 留空即可：
->    插件会自动取工程文件里的第一块板 / 第一张原理图页。只有工程里有多块板、多页原理图且我要
->    指定某个时才填——id 就是 `.eprj3`（纯 JSON）里 `profile.pcbs` / `profile.sheets` 的键名。
->    只有我要自动布线时才加 `freeroutingJar` + `sesDirWin`。
-> 6. 重启 profile 后验证，逐条原样回报结果：
->    `lceda_session {"action":"list"}`（证明能定位到 exe；失败时报错会列出探测过的每个路径）、
->    `lceda_session {"action":"open"}`（必须返回 session id）、
->    `lceda_run {"code":"return Object.keys(eda).filter(k=>k.startsWith('pcb_')).length"}`
->    （PCB API 面必须返回正整数）。
-> 7. 到这一步就停，别动设计。`lceda_check` 和 `lceda_export` 是只读的；`lceda_run`、
->    `lceda_pour`、`lceda_sch_wire`、`lceda_sch_netlist`、`lceda_route` 会改文件——先告诉我你
->    准备跑什么，等我确认。第一次写之前先读「红线」一节，且 LCEDA 的 GUI 开着这个工程时
->    绝不写。
->
-> 任何一步失败，原样贴报错，不要自己猜着改：所有失败信息都带你下一步该干什么和
-> README 锚点。最常见原因是残留会话——`lceda_session {"action":"clean"}` 后重试一次。
+```text
+安装 DSH 插件 dsh-lceda（嘉立创 EDA 专业版无头开发），装完让我能直接开板。
+
+1. 先问清装进哪个 DSH profile（不确定就 `ls ~/.dsh/profiles` 列给我看）。
+2. 按 https://github.com/samuelwhg/dsh-lceda/blob/main/SETUP.md 逐步做：前置条件 → 安装
+   （`dsh plugin --profile <profile> add dsh-lceda`）→ 重启该 profile。
+3. 重启后逐条跑 SETUP.md「验收」里的 5 项检查，把实际输出原样贴给我。
+4. 验收不过先 `lceda_session {"action":"clean"}` 重试；仍不过就停下贴原始报错，不要猜着改。
+5. 到这一步为止别动设计：写操作（lceda_run 改文件、lceda_pour、lceda_sch_wire、
+   lceda_sch_netlist、lceda_route、importChanges）一律先问我。
+```
+
+完整的检查表（前置条件、配置、验收、升级卸载）在 [SETUP.md](SETUP.md)。
 
 ## 配置
 

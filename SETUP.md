@@ -1,0 +1,97 @@
+# dsh-lceda 安装与验收
+
+第一次装这个插件的检查表——给用户，也给替用户装的 agent。工具清单、API 面、红线在
+[README-zh.md](README-zh.md)；这份只管「装上、配好、验证能跑」。
+
+## 1 前置条件
+
+| 项 | 要求 | 怎么确认 |
+| --- | --- | --- |
+| DSH | >= 0.2.2（Cordis 4）、Node >= 22.19 | `dsh --version`、`node --version` |
+| LCEDA 专业版 | 装在 **Windows** 上；本插件的 API 表按 **4.1.99.7adca3d2** 核对 | `"<exe>" --help` 会打印 `JLCEDA Pro <版本>` |
+| DSH 宿主 | Windows 原生桌面端 **或** WSL，都支持 | — |
+| 工程 | 一个 `.eprj3` 文件 | 文件存在即可 |
+
+可选，只在用对应功能时需要：
+
+| 项 | 谁需要 | 说明 |
+| --- | --- | --- |
+| Java 17+ | `lceda_route` | `java -version` |
+| `freeroutingJar` + `sesDirWin` | `lceda_route` | jar 自己下载；`sesDirWin` 必须是 Windows 可见目录 |
+| 已登录的 `gh` | `lceda_report submit` | 没装也能用，只是 submit 返回预填好的 issue 链接 |
+
+插件自身不发网络请求。
+
+## 2 安装
+
+```sh
+# 从 npm（发行包自带 lib/，安装不跑构建脚本）
+dsh plugin --profile <profile> add dsh-lceda
+
+# 或从本地检出（先构建）
+cd /path/to/dsh-lceda && pnpm install && pnpm build
+dsh plugin --profile <profile> add /path/to/dsh-lceda
+```
+
+`dsh plugin` 只是把参数转发给该 profile 目录里的 pnpm，所以 `list`、`why`、`remove` 同样可用。
+
+装完 bundle 自带的 `cordis.patch.yml` 会插入 `id: dsh-lceda` 那一行，十个 `lceda_*` 工具和
+`lceda-dev` skill 随之出现——不要手加第二行。
+
+## 3 重启
+
+宿主插件和 skill 都在**进程启动时**加载，装完必须重启该 profile：
+
+- `dsh web` 起的：前台 `Ctrl+C`，重新执行 `dsh web`
+- 桌面端：退出后重新打开
+
+## 4 配置：多数情况什么都不用写
+
+默认行为：
+
+- 会话开在工程目录 → 自动用那里**唯一**的 `.eprj3`
+- `exePath` / `spawnCwd` 留空 → 按各盘 `Program Files{, (x86)}\lceda-pro` 自动探测
+- `pcbUuid` / `schUuid` 留空 → 自动取工程里的第一块板 / 第一张原理图页
+
+只有这三种情况要写配置。写进 `<profile>/cordis.patch.yml` 里**已有**的 `id: dsh-lceda` 行
+（合并进那一行，绝不要新加一行）：
+
+| 情况 | 键 |
+| --- | --- |
+| 工作区里有多个工程，或工程不在会话目录 | `projectPath`（Windows 形式 `D:\...`） |
+| LCEDA 装在非常规位置 | `exePath`（WSL `/mnt/d/...`，原生 `D:\...`） |
+| 要用 `lceda_route` | `freeroutingJar`、`sesDirWin`（Windows 可见），可选 `javaBin`（默认 `java`） |
+
+完整键表和默认值见 [README-zh.md 的配置一节](README-zh.md#配置)。
+
+## 5 验收：按顺序，全绿再动设计
+
+| # | 调用 | 期望 |
+| --- | --- | --- |
+| 1 | `lceda_session {"action":"list"}` | 有回应；失败时错误会列出探测过的每个路径 |
+| 2 | `lceda_session {"action":"open"}` | 返回 session id |
+| 3 | `lceda_run {"code":"return Object.keys(eda).filter(k=>k.startsWith('pcb_')).length"}` | 正整数（PCB API 面） |
+| 4 | `lceda_check {"mode":"conn"}` | 返回 pad / track / via 计数（只读） |
+| 5 | `lceda_export {"kinds":["bom"]}` | `<workDir>/exports/` 落地 CSV（只读导出） |
+
+任何一步不过，先 `lceda_session {"action":"clean"}` 再重试一次——残留会话是最常见原因。仍不过就把
+原始报错贴出来：所有失败的报错都带下一步该干什么和 README 锚点，不要猜着改。
+
+## 6 三个坑
+
+- **LCEDA 的 GUI 算占用。** GUI 开着这个工程时插件拒绝写（`.eprj3` 双向同步，两边会互相覆盖）。
+  关掉 GUI，或自担风险设 `allowGuiConcurrent: true`。
+- **写操作会改 `.eprj3`，没有 undo。** `lceda_route`、GUI 里 `importChanges` 这类动手前，先把
+  板文件或工程目录复制到 `backup-<日期>/`。
+- **headless 会话会残留。** `lceda_session {"action":"list"}` 能看到，`clean` 回收。
+
+## 7 升级 / 卸载
+
+| 安装方式 | 升级 |
+| --- | --- |
+| npm | `dsh plugin --profile <profile> add dsh-lceda@latest`，然后重启 |
+| 本地检出 | `git pull` →（依赖变了）`pnpm install` →（改了 `src/`）`pnpm build` → 重启 |
+
+卸载：`dsh plugin --profile <profile> remove dsh-lceda`，然后重启。
+
+版本核对：`npm view dsh-lceda version` 是最新发布版；已装版本看设置 → 插件里那一行。
