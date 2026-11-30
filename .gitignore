@@ -16,4 +16,14 @@ dist/
 .DS_Store
 .env
 .env.*
+.npmrc
 .dsh-lceda/
+
+# 编辑器
+.vscode/
+.idea/
+*.swp
+Thumbs.db
+
+# pnpm 11 每次 install 自动生成的本地安装配置（allowBuilds），不随仓库走
+pnpm-workspace.yaml

@@ -15,3 +15,13 @@ coverage/
 .npm-cache/
 node_modules/
 .dsh-lceda/
+
+# 编辑器/系统/本机配置
+.vscode/
+.idea/
+.DS_Store
+Thumbs.db
+.env
+.env.*
+.npmrc
+*.tsbuildinfo
