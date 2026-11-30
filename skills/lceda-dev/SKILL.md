@@ -5,10 +5,13 @@ description: 嘉立创 EDA Pro（LCEDA）headless 开发流程与红线。当用
 
 # LCEDA 开发（dsh-lceda）
 
-本页只做两件事：告诉你**现在该干哪一步、干到什么算完**，以及**哪些事不能碰**。工具细节不在这里，用哪个再读哪篇，不要一次全读（路径相对本文件所在目录；项目里覆盖了本技能却没带 `references/` 时，用随包那份 `<插件目录>/skills/lceda-dev/references/`）：
+本页只有**路由**和**红线**。细节按需读，一次只读一篇（路径相对本文件；项目里覆盖了本技能却没带 `references/` 时，用随包那份 `<插件目录>/skills/lceda-dev/references/`）：
 
-- `references/tools.md` — 每个工具的用法、坑，和「重跑语义」（哪些幂等、哪些会叠线/清线）。**用某个工具前**读它对应那条。
-- `references/api.md` — 已验证的 `eda.*` 白名单与版本核对办法。**写 `eda.*` 代码前**读。
+| 什么时候读 | 读哪篇 |
+|---|---|
+| 开工前（每次改版一次） | `references/workflow.md` — 整体顺序、会话纪律、什么算绿、怎么汇报 |
+| 用某个工具前 | `references/tools.md` 里它那一条 — 用法、坑、重跑语义 |
+| 写 `eda.*` 代码前 | `references/api.md` — 已验证的白名单与版本核对 |
 
 工程路径不用手配：会话开在工程文件夹里，插件就用那里唯一的 `.eprj3`（有多个时才需要 `projectPath`）；`pcbUuid`/`schUuid` 留空时自动取工程文件里的第一块板 / 第一张原理图页。
 
@@ -24,23 +27,6 @@ description: 嘉立创 EDA Pro（LCEDA）headless 开发流程与红线。当用
 | 要出板 | `lceda_check all` → `lceda_export` | 上面几条全绿，导出文件非空 |
 | 工具报错 | `lceda_report search` | 拿到解法，或自己修好后 `solve` |
 
-一次完整改版走这条线：clean → 改设计 → `lceda_sch_netlist` 核对 →（GUI importChanges 后）`lceda_check nets` → `lceda_rules apply` → `lceda_route` → 重画总线/回流孔/重绑 → `lceda_pour rebuild` → `lceda_check drc/conn` → `lceda_export` → 保存并提交设计变更。
-
-**同一次改版全程用同一个会话**：一条改动就重开 `open` 要等约 90s，还会留下一份 headless 进程（下次 clean 才收）。会话只在开始时建、失败时重建。
-
-**一步不绿就停下修，别带着坏基底往下做**：网表错着布线等于白布，网表错着铺铜等于白铺。也不许为了凑绿去放宽规则（降线宽/间距、少连一根凑数）——那是让检查变绿，不是让板子变对。
-
-跟用户汇报时结论只说三选一：**全绿** / **哪条没绿**（带 `<workDir>/reports/` 里的具体数字）/ **测不了**（说明为什么、哪一步要他在 GUI 里做）。别把没测过的说成测过了；用户问「是不是好了」时，先把问题复述成可检验的判据（哪块板、哪个指标、阈值），再跑一次同一条命令对比。
-
-导出全绿也只是**交付物生成成功**，不等于可以投产：CAM/工厂 EQ、打样测试是另一道，由用户或工厂确认。
-
-## 什么时候先问用户
-
-- 直接做：只读查询、`lceda_check`、`lceda_export`、建/关会话、规则读取。
-- 先备份再动手：`lceda_route`（会清掉旧走线）、GUI 里 importChanges（会重排网表）——**先停下说一句**，并把板文件或整个工程目录复制到 `backup-<日期>/`。这两个操作没有 undo，插件里也没有还原工具。
-- 发到外部先问：`lceda_report submit`（写进 GitHub Issue）。
-- 工具自己会拒的场景不必再问，按报错处理：用户 GUI 开着时的写操作、跑不了的 headless 操作（返回 handoff 交用户 GUI）。
-
 ## 红线
 1. **用户 GUI 开着时不做写操作**（.eprj3 双向同步会互相覆盖）；工具默认拒写，除非配置 allowGuiConcurrent。
 2. **勿整文件覆盖板文件（.epcb2）**：只在某些 revisions 里存在的对象（约束、封装、手工几何）会丢；合并用行块 splice。
@@ -48,3 +34,4 @@ description: 嘉立创 EDA Pro（LCEDA）headless 开发流程与红线。当用
 4. **内层不铺实心铜**当内层有信号走线（会短路）；GND 靠顶/底铺铜+回流孔，TH GND 焊盘若留隔离环需短线桥接到既有 GND 过孔。
 5. headless 做不了：符号创建/改封装引用/泪滴/部分 GUI 对话框 → 返回 handoff 说明交用户 GUI，不要假成功。
 6. 信号过孔旁补 GND 回流孔；铺铜前泪滴（GUI：工具→泪滴）。
+7. **不可逆操作前先留一份**：`lceda_route`（清掉旧走线）、GUI importChanges（重排网表）动手前先把板文件或整个工程目录复制到 `backup-<日期>/`——这两个操作没有 undo，插件里也没有还原工具。
