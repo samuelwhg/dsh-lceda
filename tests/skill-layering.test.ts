@@ -12,7 +12,14 @@ const dir = join(dirname(fileURLToPath(import.meta.url)), '../skills/lceda-dev')
 const skill = readFileSync(join(dir, 'SKILL.md'), 'utf8')
 
 describe('lceda-dev keeps its layering', () => {
-  it('keeps layer 1 (SKILL.md) to routing and red lines', () => {
+  it('keeps every skill layer 1 (SKILL.md) to routing and limits', () => {
+    for (const name of ['lceda-dev', 'lceda-init']) {
+      const text = readFileSync(join(dir, '..', name, 'SKILL.md'), 'utf8')
+      expect(text.split('\n').length, name).toBeLessThanOrEqual(40)
+    }
+  })
+
+  it('keeps lceda-dev layer 1 to routing and red lines', () => {
     expect(skill.split('\n').length).toBeLessThanOrEqual(40)
     // 纪律文字只许待在 references/workflow.md，不许回流到每次都会注入的主文件
     for (const leaked of ['一步不绿', '三选一', '同一个会话', '完整改版'])

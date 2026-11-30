@@ -7,7 +7,7 @@ import { apply, inject, Config } from '../src/index'
  * service, against real cordis: proves the bundled skill reaches the skills registry.
  */
 describe('plugin wiring against real cordis', () => {
-  it('registers tools, registers lceda-dev, and withdraws the skill on unload', async () => {
+  it('registers tools and both bundled skills, and withdraws them on unload', async () => {
     const registered: Array<{ name: string, content: string }> = []
     const toolNames: string[] = []
     const ctx = new Context()
@@ -27,11 +27,13 @@ describe('plugin wiring against real cordis', () => {
 
     const fork = ctx.plugin({ inject, apply } as never, Config({} as never) as never)
     await new Promise((r) => setTimeout(r, 30))
-    expect(toolNames).toHaveLength(10)
+    expect(toolNames).toHaveLength(11)
     expect(toolNames).toContain('lceda_report')
     expect(toolNames).toContain('lceda_rules')
-    expect(registered.map((s) => s.name)).toEqual(['lceda-dev'])
+    expect(toolNames).toContain('lceda_setup')
+    expect(registered.map((s) => s.name)).toEqual(['lceda-dev', 'lceda-init'])
     expect(registered[0].content).toContain('勿整文件覆盖')
+    expect(registered[1].content).toContain('lceda_setup')
 
     await fork.dispose()
     await new Promise((r) => setTimeout(r, 10))
@@ -39,35 +41,33 @@ describe('plugin wiring against real cordis', () => {
   })
 })
 
-/** `/lceda-init` is the one human setup surface: it must register, and be a no-op once config is filled. */
-describe('lceda-init command against real cordis', () => {
-  it('registers the command and reports a ready config without writing', async () => {
-    const commands: Array<{ name: string; handler: () => Promise<{ kind: string; text: string }> }> = []
+/** Setup is a skill + tool, so a plain request ("帮我配置 lceda 环境") can run it. */
+describe('lceda_setup against real cordis', () => {
+  it('reports the configured jar and refuses to rewrite a complete config', async () => {
+    const defs: Array<{ name: string; execute: (args: unknown) => Promise<Record<string, unknown>> }> = []
     const ctx = new Context()
     ctx.plugin((c: Context) => {
-      const commandsService = c.provide('commands' as never, {
-        register: (command: { name: string; handler: () => Promise<{ kind: string; text: string }> }) => {
-          commands.push(command)
-          return () => { commands.splice(commands.indexOf(command), 1) }
+      const tools = c.provide('tools' as never, {
+        register: (tool: { name: string; execute: (args: unknown) => Promise<Record<string, unknown>> }) => {
+          defs.push(tool)
+          return () => { defs.splice(defs.indexOf(tool), 1) }
         },
       } as never)
-      const tools = c.provide('tools' as never, { register: () => {} } as never)
-      c.effect(() => () => { commandsService(); tools() })
+      c.effect(() => () => { tools() })
     })
     await new Promise((r) => setTimeout(r, 10))
 
     const configured = { freeroutingJar: '/x/freerouting.jar', sesDirWin: 'D:\\lceda-ses' }
     const fork = ctx.plugin({ inject, apply } as never, Config(configured as never) as never)
     await new Promise((r) => setTimeout(r, 30))
-    expect(commands.map((c) => c.name)).toEqual(['lceda-init'])
+    const tool = defs.find((d) => d.name === 'lceda_setup')!
+    expect(tool).toBeDefined()
 
-    const result = await commands[0].handler()
-    expect(result.kind).toBe('success')
-    expect(result.text).toContain('配置无需改动')
-    expect(result.text).toContain('/x/freerouting.jar')
+    const out = await tool.execute({})
+    expect(out.freeroutingJar).toBe('/x/freerouting.jar')
+    expect(out.sesDirWin).toBe('D:\\lceda-ses')
+    expect(String(out.next)).toContain('配置无需改动')
 
     await fork.dispose()
-    await new Promise((r) => setTimeout(r, 10))
-    expect(commands).toEqual([])
   })
 })

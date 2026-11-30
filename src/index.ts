@@ -264,14 +264,6 @@ function jsonRender(_args: unknown, value: unknown) {
   return [{ type: 'text' as const, text: text.length > 6000 ? text.slice(0, 6000) + '\n…(truncated)' : text }]
 }
 
-interface CommandsLike {
-  register: (command: {
-    name: string
-    description: string
-    handler: (invocation?: ExecLike) => Promise<{ kind: 'success' | 'error'; text: string }>
-  }) => () => void
-}
-
 interface ConfigEditorLike {
   edit: (entry: unknown, change: (current: Record<string, unknown>) => Record<string, unknown>) => Promise<unknown>
 }
@@ -288,29 +280,6 @@ async function saveSetup(ctx: Context, writes: Record<string, unknown>): Promise
   }
   await editor.edit(entry, (current) => ({ ...current, ...writes }))
   return keys.join(', ')
-}
-
-/** Report from `/lceda-init`: what this machine has, what was written, and the one next step. */
-async function initText(ctx: Context, cfg: ConfigShape): Promise<string> {
-  let project: string | undefined
-  try {
-    project = projectOf(cfg)
-  } catch {
-    project = undefined
-  }
-  const r = await planSetup(cfg, undefined, project)
-  const lines = ['lceda 环境自检：']
-  lines.push(`- LCEDA exe: ${r.exe ?? '未找到'}`)
-  lines.push(`- Java (javaBin=${cfg.javaBin}): ${r.java ?? '起不来'}`)
-  lines.push(`- Freerouting: ${r.jar ?? '未找到'}`)
-  lines.push(`- SES 目录: ${r.sesDirWin ?? '未找到'}`)
-  lines.push(`- 工程: ${r.project ?? '没有——在工程目录里开会话，或设置 config projectPath'}`)
-  const writes = { ...r.writes } as Record<string, unknown>
-  if (Object.keys(writes).length) lines.push(`写入配置：${await saveSetup(ctx, writes)}（插件会重启一次，之后直接生效）`)
-  else lines.push('配置无需改动。')
-  if (r.problems.length) lines.push('', '需要处理：', ...r.problems.map((p) => `- ${p}`))
-  else lines.push('', '下一步：lceda_session {"action":"open"} 开会话；之后照常提需求。')
-  return lines.join('\n')
 }
 
 export function apply(ctx: Context, config: ConfigShape): void {
@@ -414,42 +383,54 @@ export function apply(ctx: Context, config: ConfigShape): void {
     },
   }))
 
-  // The host never scans package skill directories, so the bundled skill must be registered explicitly.
-  ctx.inject(['skills'], (sctx) => {
-    try {
-      const dir = fileURLToPath(new URL('../skills/lceda-dev/', import.meta.url))
-      const text = fs.readFileSync(path.join(dir, 'SKILL.md'), 'utf8')
-      const fm = /^---\r?\n([\s\S]*?)\r?\n---[ \t]*(?:\r?\n|$)/.exec(text)
-      const description = fm ? /^description:[ \t]*(.+?)[ \t]*$/m.exec(fm[1])?.[1]?.trim() : undefined
-      const content = (fm ? text.slice(fm[0].length) : text).replace(/^(?:[ \t]*\r?\n)+/, '')
-      const skills = (sctx as unknown as { skills: SkillsLike }).skills
-      sctx.effect(() => skills.register({ name: 'lceda-dev', source: 'bundled', description, content, resourceBase: { kind: 'directory', path: dir } }), 'dsh-lceda skill lceda-dev')
-    } catch (e) {
-      console.warn(`dsh-lceda: skill lceda-dev not registered: ${String((e as Error).message)}`)
-    }
-  })
+  // Setup is a bundled skill, not a slash command: the model can run it on a plain request
+  // ("帮我配置 lceda 环境"), which a human-only command surface cannot do from the composer.
+  ctx.tools.register(guarded(ctx, cfg, {
+    name: 'lceda_setup',
+    description: 'Detect LCEDA Pro, Java and Freerouting on this machine and fill the empty dsh-lceda config fields from what it finds (projectPath too). Run on first install, after moving machines/LCEDA, or when lceda_route reports missing freeroutingJar/sesDirWin. Only empty fields are written; the profile reloads once. Reports what is still missing and needs a human.',
+    parameters: {},
+    output: { schema: { type: 'object', additionalProperties: true }, render: jsonRender },
+    async execute(): Promise<Record<string, Json>> {
+      let project: string | undefined
+      try {
+        project = projectOf(cfg) || undefined
+      } catch {
+        project = undefined
+      }
+      const r = await planSetup(cfg, undefined, project)
+      const writes = { ...r.writes } as Record<string, unknown>
+      const wrote = Object.keys(writes).length ? await saveSetup(ctx, writes) : ''
+      return {
+        exe: r.exe ?? null,
+        java: r.java ?? null,
+        freeroutingJar: r.jar ?? null,
+        sesDirWin: r.sesDirWin ?? null,
+        project: r.project ?? null,
+        wrote,
+        problems: r.problems,
+        next: wrote
+          ? '配置已写入，profile 会重载一次；之后 lceda_session {"action":"open"} 开会话'
+          : '配置无需改动：lceda_session {"action":"open"} 开会话；之后照常提需求',
+      }
+    },
+  }))
 
-  // `/lceda-init`: the one setup step a fresh install needs — fills the empty config fields from this machine.
-  ctx.inject(['commands'], (cctx) => {
-    const commands = (cctx as unknown as { commands: CommandsLike }).commands
-    cctx.effect(
-      () =>
-        commands.register({
-          name: 'lceda-init',
-          description: 'Detect LCEDA, Java and Freerouting on this machine and fill the empty dsh-lceda config fields',
-          handler: async (invocation) => {
-            const dir = await workspaceDir(ctx, invocation).catch(() => undefined)
-            return projectScope.run({ dir }, async () => {
-              try {
-                return { kind: 'success' as const, text: await initText(cctx, cfg) }
-              } catch (e) {
-                return { kind: 'error' as const, text: `lceda-init failed: ${String((e as Error).message)}` }
-              }
-            })
-          },
-        }),
-      'dsh-lceda command lceda-init',
-    )
+  // The host never scans package skill directories, so the bundled skills must be registered explicitly.
+  ctx.inject(['skills'], (sctx) => {
+    const skills = (sctx as unknown as { skills: SkillsLike }).skills
+    for (const name of ['lceda-dev', 'lceda-init']) {
+      try {
+        const dir = fileURLToPath(new URL(`../skills/${name}/`, import.meta.url))
+        const text = fs.readFileSync(path.join(dir, 'SKILL.md'), 'utf8')
+        const fm = /^---\r?\n([\s\S]*?)\r?\n---[ \t]*(?:\r?\n|$)/.exec(text)
+        const description = fm ? /^description:[ \t]*(.+?)[ \t]*$/m.exec(fm[1])?.[1]?.trim() : undefined
+        const content = (fm ? text.slice(fm[0].length) : text).replace(/^(?:[ \t]*\r?\n)+/, '')
+        const off = skills.register({ name, source: 'bundled', description, content, resourceBase: { kind: 'directory', path: dir } })
+        sctx.effect(() => off, `dsh-lceda skill ${name}`)
+      } catch (e) {
+        console.warn(`dsh-lceda: skill ${name} not registered: ${String((e as Error).message)}`)
+      }
+    }
   })
 
   // Presets cannot inherit, so the shipped one copies the host's `standard` plugin list at activation.
@@ -611,7 +592,7 @@ return out;`
     },
     output: { schema: { type: 'object', additionalProperties: true }, render: jsonRender },
     async execute(args) {
-      if (!cfg.freeroutingJar || !cfg.sesDirWin) throw new Error('lceda_route requires config freeroutingJar and sesDirWin: run /lceda-init to fill them from this machine (see README.md#configuration)')
+      if (!cfg.freeroutingJar || !cfg.sesDirWin) throw new Error('lceda_route requires config freeroutingJar and sesDirWin: run lceda_setup (say 配置 lceda 环境) to fill them from this machine (see README.md#configuration)')
       await guardGui(cfg)
       const dir = args.workDir ?? cfg.workDir
       fs.mkdirSync(dir, { recursive: true })

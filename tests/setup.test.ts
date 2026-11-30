@@ -28,7 +28,7 @@ function cfg(over: Partial<Config> = {}): Config {
   }
 }
 
-describe('freerouting discovery for /lceda-init', () => {
+describe('freerouting discovery for lceda_setup', () => {
   it('picks the newest jar from the plugin dir before another tool dir', () => {
     const home = tempHome()
     const own = path.join(home, '.local', 'share', 'dsh-lceda', 'freerouting')

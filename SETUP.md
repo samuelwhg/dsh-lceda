@@ -69,10 +69,10 @@ dsh plugin --profile <profile> add /path/to/dsh-lceda
 
 `dsh plugin` 只是把参数转发给该 profile 目录里的 pnpm，所以 `list`、`why`、`remove` 同样可用。
 
-装完 bundle 自带的 `cordis.patch.yml` 会插入 `id: dsh-lceda` 那一行，十个 `lceda_*` 工具和
-`lceda-dev` skill 随之出现——不要手加第二行。
+装完 bundle 自带的 `cordis.patch.yml` 会插入 `id: dsh-lceda` 那一行，十一个 `lceda_*` 工具和
+`lceda-dev` / `lceda-init` 两个 skill 随之出现——不要手加第二行。
 
-重启之后先在会话里输入 `/lceda-init`（见 §4）：它探测本机并补齐配置，多数情况不用手工配。
+重启之后说一句「配置 lceda 环境」（见 §4）：模型调随插件装的 `lceda-init` 技能/`lceda_setup` 工具探测本机并补齐配置，多数情况不用手工配。
 
 ## 3 重启
 
@@ -81,12 +81,13 @@ dsh plugin --profile <profile> add /path/to/dsh-lceda
 - `dsh web` 起的：前台 `Ctrl+C`，重新执行 `dsh web`
 - 桌面端：退出后重新打开
 
-## 4 配置：先跑 `/lceda-init`，多数情况什么都不用写
+## 4 配置：先说「配置 lceda 环境」，多数情况什么都不用写
 
-重启 profile 后在会话里输入 `/lceda-init`。它探测本机的 LCEDA exe、Java、Freerouting jar、
+重启 profile 后在会话里说「配置 lceda 环境」（也可以说「初始化 lceda」）：模型加载随插件安装的
+`lceda-init` 技能、调用 `lceda_setup` 工具，探测本机的 LCEDA exe、Java、Freerouting jar、
 Windows 可见的 SES 目录和当前工作区的 `.eprj3`，把**仍然为空**的配置字段写进 profile 里
-`id: dsh-lceda` 那一行（已填的不动），然后逐行报告——没问题就到此为止，下面只是它写不进去时
-需要手工补的情况。
+`id: dsh-lceda` 那一行（已填的不动），然后报告结果与待办并带你做四项验收——没问题就到此为止，
+下面只是它写不进去时需要手工补的情况。
 
 默认行为：
 

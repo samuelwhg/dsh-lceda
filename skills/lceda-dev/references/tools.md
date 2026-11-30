@@ -1,6 +1,7 @@
 # 工具用法与坑（按需读：用某个工具之前看它那一条）
 
 ## 工具选择
+- 环境：`lceda_setup` 探测本机并填补空配置（首次安装、换机器、换 LCEDA 装法、`lceda_route` 报缺 `freeroutingJar`/`sesDirWin` 时）；它只填空字段，写完 profile 重载一次。找不到的东西会被列出来（需要人装/指路径），别自己猜路径硬写。
 - 会话：`lceda_session` open/list/close/clean。**动手前先 clean**：zombie headless 会话会让 getAll 返回 null，或让文档永远 `notLoaded`（`openDocument` 还给 tab，状态不前进；就绪探测现在会直接报这个原因）。
 - 任意编辑器操作：`lceda_run`（doc=pcb|sch 先用 getDocumentReadyState 探测，就绪即返回；没就绪才 openDocument 重试，整段约 0.6s 而不是 30s）。代码里**自己校验业务结果并 throw**——envelope ok:true 只代表代码跑完。
   返回 `null` 的报错（`Cannot read properties of null`）多半是画布类型不对（原理图页上调 `pcb_*`、板子上调 `sch_*`）或对象已不存在，工具会补这句提示；先 `lceda_session list` 确认当前文档。

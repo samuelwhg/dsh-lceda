@@ -22,8 +22,8 @@ dsh plugin --profile <profile> add dsh-lceda
 dsh plugin --profile <profile> add /path/to/dsh-lceda
 ```
 
-重启该 profile。bundle 的 `cordis.patch.yml` 会插入 `dsh-lceda` 这一行，十个 `lceda_*`
-工具与 `lceda-dev` skill 自动出现，无需手改配置。首次安装的完整检查表见 [SETUP.md](SETUP.md)。
+重启该 profile。bundle 的 `cordis.patch.yml` 会插入 `dsh-lceda` 这一行，十一个 `lceda_*`
+工具与 `lceda-dev` / `lceda-init` 两个 skill 自动出现，无需手改配置。首次安装的完整检查表见 [SETUP.md](SETUP.md)。
 
 ### 预设
 
@@ -42,7 +42,7 @@ dsh plugin --profile <profile> add /path/to/dsh-lceda
 1. 先问清装进哪个 DSH profile（不确定就 `ls ~/.dsh/profiles` 列给我看）。
 2. 按 https://github.com/samuelwhg/dsh-lceda/blob/main/SETUP.md 逐步做：前置条件 → 安装
    （`dsh plugin --profile <profile> add dsh-lceda`）→ 重启该 profile。
-3. 重启后提醒我自己输入 `/lceda-init` 补齐环境（命令只有我能输入，你代不了），
+3. 重启后直接跑 `lceda_setup` 补齐环境（这是随插件装的技能，由你自己调，不用我敲命令），
    再把 SETUP.md「验收」里的 5 项检查逐条跑一遍，把实际输出原样贴给我。
 4. 验收不过先 `lceda_session {"action":"clean"}` 重试；仍不过就停下贴原始报错，不要猜着改。
 5. 到这一步为止别动设计：写操作（lceda_run 改文件、lceda_pour、lceda_sch_wire、
@@ -79,31 +79,31 @@ dsh plugin --profile <profile> add /path/to/dsh-lceda
   但 `projectPath` / `freeroutingJar` 得是本机真实存在的路径。`exePath` 自动探测，
   装在 D: 或 E: 盘都没关系。
 
-## 首次配置：`/lceda-init`
+## 首次配置：说一句「配置 lceda 环境」
 
-装完、重启 profile，然后在**任意一个会话**里输入：
+装完、重启 profile，然后在**任意一个会话**里说：
 
 ```text
-/lceda-init
+帮我配置 lceda 环境
 ```
 
-它做三件事（人操作面，不产生模型消息）：
+模型会加载随插件安装的 `lceda-init` 技能并调用 `lceda_setup` 工具，做三件事：
 
 1. 探测本机：LCEDA 的 `lceda-pro.exe`、Java（`javaBin`）、Freerouting jar、Windows 可见的
    SES 目录、当前工作区里的 `.eprj3`；
 2. 把**仍然为空**的配置字段写进 profile 里 `id: dsh-lceda` 那一行（已经填过的不动），写完插件
-   重启一次，随即生效；
-3. 逐行打印探测结果和需要处理的问题。
+   重载一次，随即生效；
+3. 报告探测结果、需要你处理的问题，然后按技能里的四项验收逐条确认。
 
-它找不到的东西（比如本机根本没有 jar）落在「需要处理」里并附下载地址，照做后再跑一次即可。
+它找不到的东西（比如本机根本没有 jar）列在 `problems` 里并附下载地址，照做后再让它跑一次即可。
 jar 该放哪、SES 目录为什么必须在 Windows 侧，见 [SETUP.md](SETUP.md)。
 
-**命令由插件注册**，装一次整个 profile 都能用，不依赖工程目录——DSH 没有「项目目录里放一个
-命令」这种机制；工程仍由「会话在哪里跑」决定。只用只读工具、或已经手工配好环境时，这步可以跳过。
+**技能随插件安装**，装一次整个 profile 都能用，不依赖工程目录；工程仍由「会话在哪里跑」决定。
+只用只读工具、或已经手工配好环境时，这步可以跳过。
 
 ## 配置
 
-先跑 `/lceda-init`（见「首次配置」）——它把本机能探到的字段填好，下面手工配置只补它填不进去的。
+先让它跑一次 `lceda_setup`（见「首次配置」）——它把本机能探到的字段填好，下面手工配置只补它填不进去的。
 多数工程**什么都不用配**：在工程文件夹里开会话，插件就用那里唯一的 `.eprj3`（最多向下找两层），
 并从它推导文档 id。只有一个工作区里放着多个工程时才需要设 `projectPath`；自动布线还要
 `freeroutingJar` / `sesDirWin`。这些值写在装插件的那条 profile 行上，`id` 与 bundle 插入的相同
@@ -147,7 +147,7 @@ jar 该放哪、SES 目录为什么必须在 Windows 侧，见 [SETUP.md](SETUP.
 | --- | --- | --- |
 | 用哪个工程 | 会话在哪个目录跑：那里唯一的 `.eprj3` | bundle 行上的 `projectPath` |
 | `lceda-dev` 技能 | `<工程>/.dsh/skills/lceda-dev/SKILL.md`（或 `.agents/skills/…`）优先，盖过随包那份 | 装在包里，安装时注册进内存 |
-| 十个工具 | — | profile |
+| 十一个工具 | — | profile |
 | MCP server | 不用：插件直接调 `lceda-pro` 自己的 CLI，不写 `.dsh/mcp.json` | — |
 
 DSH 没有「项目级插件配置」这种文件：工程靠「会话在哪里跑」选定，其余都在上面那条 profile 行里。
@@ -155,7 +155,7 @@ DSH 没有「项目级插件配置」这种文件：工程靠「会话在哪里�
 
 ## 5 分钟首次跑通
 
-1. 先跑 `/lceda-init` 补齐环境（见上一节），然后在工程文件夹里开会话——工作区里只有一个 `.eprj3` 就不用配；有多个再按上面设 `projectPath`（`exePath` 留空即可，除非 LCEDA 装在非常规位置——找不到 exe 时 `lceda_session list` 会把搜过的路径全列出来）。
+1. 先按上一节补齐环境（对模型说「配置 lceda 环境」），然后在工程文件夹里开会话——工作区里只有一个 `.eprj3` 就不用配；有多个再按上面设 `projectPath`（`exePath` 留空即可，除非 LCEDA 装在非常规位置——找不到 exe 时 `lceda_session list` 会把搜过的路径全列出来）。
 2. `lceda_session` `{ "action": "list" }` —— 确认 CLI 握手，此时还没开会话。
 3. `lceda_session` `{ "action": "open" }` —— 无头打开工程，返回 `sessionId`。
 4. `lceda_run` `{ "code": "return Object.keys(eda).filter(k => k.startsWith('pcb_'))" }` —— 看你装的编辑器版本的 PCB API 面。
@@ -168,6 +168,7 @@ DSH 没有「项目级插件配置」这种文件：工程靠「会话在哪里�
 
 | 工具 | 作用 |
 | --- | --- |
+| `lceda_setup` | 探测本机 LCEDA / Java / Freerouting / SES 目录 / 工程，把仍为空的配置字段填好（首次安装、换机器时跑；随插件的 `lceda-init` 技能会调它） |
 | `lceda_session` | 无头会话 `open` / `list` / `close` / `clean`；从不碰用户 GUI 会话 |
 | `lceda_run` | 跑编辑器 JavaScript（`doc=pcb\|sch` 先打开并等待文档就绪） |
 | `lceda_export` | 导出 Gerber / BOM / 坐标 / 装配图（UTF-16LE CSV 已解码） |
