@@ -32,6 +32,25 @@ dsh plugin --profile <profile> add /path/to/dsh-lceda
 自带一份会过期的插件清单。做板子的会话在预设列表里选它即可，其它预设不受影响。宿主没有
 `standard` 预设时，插件会打印原因，只注册工具和 skill。
 
+## 让 DSH 自己装
+
+整段复制给 DeepSeek Harness（它需要有这台机器的命令执行权限）：
+
+```text
+安装 DSH 插件 dsh-lceda（嘉立创 EDA 专业版无头开发），装完让我能直接开板。
+
+1. 先问清装进哪个 DSH profile（不确定就 `ls ~/.dsh/profiles` 列给我看）。
+2. 按 https://github.com/samuelwhg/dsh-lceda/blob/main/SETUP.md 逐步做：前置条件 → 安装
+   （`dsh plugin --profile <profile> add dsh-lceda`）→ 重启该 profile。
+3. 重启后提醒我自己输入 `/lceda-init` 补齐环境（命令只有我能输入，你代不了），
+   再把 SETUP.md「验收」里的 5 项检查逐条跑一遍，把实际输出原样贴给我。
+4. 验收不过先 `lceda_session {"action":"clean"}` 重试；仍不过就停下贴原始报错，不要猜着改。
+5. 到这一步为止别动设计：写操作（lceda_run 改文件、lceda_pour、lceda_sch_wire、
+   lceda_sch_netlist、lceda_route、importChanges）一律先问我。
+```
+
+完整的检查表（前置条件、配置、验收、升级卸载）在 [SETUP.md](SETUP.md)。
+
 ## 环境
 
 硬性要求——缺了就跑不起来：
@@ -81,25 +100,6 @@ jar 该放哪、SES 目录为什么必须在 Windows 侧，见 [SETUP.md](SETUP.
 
 **命令由插件注册**，装一次整个 profile 都能用，不依赖工程目录——DSH 没有「项目目录里放一个
 命令」这种机制；工程仍由「会话在哪里跑」决定。只用只读工具、或已经手工配好环境时，这步可以跳过。
-
-## 让 DSH 自己装
-
-整段复制给 DeepSeek Harness（它需要有这台机器的命令执行权限）：
-
-```text
-安装 DSH 插件 dsh-lceda（嘉立创 EDA 专业版无头开发），装完让我能直接开板。
-
-1. 先问清装进哪个 DSH profile（不确定就 `ls ~/.dsh/profiles` 列给我看）。
-2. 按 https://github.com/samuelwhg/dsh-lceda/blob/main/SETUP.md 逐步做：前置条件 → 安装
-   （`dsh plugin --profile <profile> add dsh-lceda`）→ 重启该 profile。
-3. 重启后提醒我自己输入 `/lceda-init` 补齐环境（命令只有我能输入，你代不了），
-   再把 SETUP.md「验收」里的 5 项检查逐条跑一遍，把实际输出原样贴给我。
-4. 验收不过先 `lceda_session {"action":"clean"}` 重试；仍不过就停下贴原始报错，不要猜着改。
-5. 到这一步为止别动设计：写操作（lceda_run 改文件、lceda_pour、lceda_sch_wire、
-   lceda_sch_netlist、lceda_route、importChanges）一律先问我。
-```
-
-完整的检查表（前置条件、配置、验收、升级卸载）在 [SETUP.md](SETUP.md)。
 
 ## 配置
 

@@ -39,6 +39,31 @@ instead of a plugin list that drifts. Pick it in the preset roster for sessions 
 board work; every other preset is left alone. If your host ships no `standard` preset,
 the plugin logs the reason and registers only the tools and the skill.
 
+## Ask DSH to install it
+
+Paste this whole block into DeepSeek Harness (the agent needs shell access on the machine
+where DSH runs):
+
+```text
+Install the DSH plugin dsh-lceda (headless LCEDA Pro / JLCEDA development) and get me to
+the point where I can open a board.
+
+1. Ask which DSH profile to install into (if unsure, `ls ~/.dsh/profiles` and show me).
+2. Follow https://github.com/samuelwhg/dsh-lceda/blob/main/SETUP.md in order: prerequisites
+   → install (`dsh plugin --profile <profile> add dsh-lceda`) → restart that profile.
+3. After the restart, remind me to type `/lceda-init` myself (commands are a human surface,
+   you cannot run them), then run the five acceptance checks in SETUP.md and paste each
+   actual output back to me.
+4. If a check fails, `lceda_session {"action":"clean"}` and retry once; if it still fails,
+   stop and quote the error verbatim instead of improvising.
+5. Stop before touching the design: write operations (lceda_run that mutates files,
+   lceda_pour, lceda_sch_wire, lceda_sch_netlist, lceda_route, importChanges) all need my
+   go-ahead first.
+```
+
+The full checklist — prerequisites, configuration, acceptance, upgrade and uninstall — is in
+[SETUP.md](SETUP.md).
+
 ## Environment
 
 Hard requirements — the plugin cannot work without these:
@@ -92,31 +117,6 @@ Windows side: see [SETUP.md](SETUP.md).
 directory is involved — DSH has no "command file inside a project" mechanism. The project is
 still chosen by where the session runs. Skip this step if you only use read-only tools or already
 configured things by hand.
-
-## Ask DSH to install it
-
-Paste this whole block into DeepSeek Harness (the agent needs shell access on the machine
-where DSH runs):
-
-```text
-Install the DSH plugin dsh-lceda (headless LCEDA Pro / JLCEDA development) and get me to
-the point where I can open a board.
-
-1. Ask which DSH profile to install into (if unsure, `ls ~/.dsh/profiles` and show me).
-2. Follow https://github.com/samuelwhg/dsh-lceda/blob/main/SETUP.md in order: prerequisites
-   → install (`dsh plugin --profile <profile> add dsh-lceda`) → restart that profile.
-3. After the restart, remind me to type `/lceda-init` myself (commands are a human surface,
-   you cannot run them), then run the five acceptance checks in SETUP.md and paste each
-   actual output back to me.
-4. If a check fails, `lceda_session {"action":"clean"}` and retry once; if it still fails,
-   stop and quote the error verbatim instead of improvising.
-5. Stop before touching the design: write operations (lceda_run that mutates files,
-   lceda_pour, lceda_sch_wire, lceda_sch_netlist, lceda_route, importChanges) all need my
-   go-ahead first.
-```
-
-The full checklist — prerequisites, configuration, acceptance, upgrade and uninstall — is in
-[SETUP.md](SETUP.md).
 
 ## Configuration
 
