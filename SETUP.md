@@ -83,7 +83,8 @@ dsh plugin --profile <profile> add /path/to/dsh-lceda
 
 ## 4 配置：先说「配置 lceda 环境」，多数情况什么都不用写
 
-重启 profile 后在会话里说「配置 lceda 环境」（也可以说「初始化 lceda」）：模型加载随插件安装的
+重启 profile 后在会话里说「配置 lceda 环境」（也可以说「初始化 lceda」）——**没有 `/lceda-init`
+这种命令**，`/` 菜单里只列命令、不列技能，用中文说就行：模型加载随插件安装的
 `lceda-init` 技能、调用 `lceda_setup` 工具，探测本机的 LCEDA exe、Java、Freerouting jar、
 Windows 可见的 SES 目录和当前工作区的 `.eprj3`，把**仍然为空**的配置字段写进 profile 里
 `id: dsh-lceda` 那一行（已填的不动），然后报告结果与待办并带你做四项验收——没问题就到此为止，

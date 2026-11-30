@@ -87,6 +87,10 @@ dsh plugin --profile <profile> add /path/to/dsh-lceda
 帮我配置 lceda 环境
 ```
 
+> **不是命令。** 没有 `/lceda-init` 这样的斜杠命令，`/` 菜单里也不会出现 `lceda-init`——
+> 斜杠菜单只列命令，技能不进菜单。用中文说「配置 lceda 环境」「初始化 lceda」即可；模型命中
+> 技能后自己去调 `lceda_setup`。
+
 模型会加载随插件安装的 `lceda-init` 技能并调用 `lceda_setup` 工具，做三件事：
 
 1. 探测本机：LCEDA 的 `lceda-pro.exe`、Java（`javaBin`）、Freerouting jar、Windows 可见的

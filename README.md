@@ -101,6 +101,11 @@ After installing and restarting the profile, say this in **any session**:
 configure the lceda environment
 ```
 
+> **Not a command.** There is no `/lceda-init` slash command, and `lceda-init` never shows up in
+> the `/` menu — that menu lists commands only, skills are not in it. Just ask in words
+> ("configure the lceda environment" / "初始化 lceda"); the model loads the skill and calls
+> `lceda_setup` itself.
+
 The model loads the bundled `lceda-init` skill and calls the `lceda_setup` tool, which:
 
 1. detects this machine: the LCEDA `lceda-pro.exe`, Java (`javaBin`), the Freerouting jar, a
