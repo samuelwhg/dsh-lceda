@@ -124,9 +124,9 @@ jar 该放哪、SES 目录为什么必须在 Windows 侧，见 [SETUP.md](SETUP.
 | --- | --- | --- |
 | `exePath` | *（空）* | `lceda-pro.exe` 的路径：WSL `/mnt/d/Program Files/…`，或 Windows 原生 `D:\Program Files\…`。留空即自动探测：各盘的 `Program Files{, (x86)}`（WSL 扫 `/mnt/<盘>`，Windows 扫存在的 `C:`–`Z:`），装在 D:/E: 也能找到 |
 | `spawnCwd` | *（空）* | 启动 Windows exe 的 cwd；留空取 `exePath` 所在盘根（盘根可避开 UNC cwd 问题） |
-| `projectPath` | *（空）* | 无头打开的 Windows `.eprj3`；留空即取会话工作区里唯一的 `.eprj3`，有多个时才设 |
-| `pcbUuid` | *（空）* | `openDocument` 前奏用的 PCB 文档 id；留空即取 `projectPath` 工程里的第一块板 |
-| `schUuid` | *（空）* | `openDocument` 前奏用的原理图页 id；留空即取 `projectPath` 工程里的第一张原理图页 |
+| `projectPath` | *（空）* | 无头打开的 Windows `.eprj3`。留空即用会话工作区里唯一的那个；确认了也只在「工作区里没有工程 / 有多个工程」时生效，不会压过会话工作区 |
+| `pcbUuid` | *（空）* | `openDocument` 前奏用的 PCB 文档 id；留空即取当前工程里的第一块板 |
+| `schUuid` | *（空）* | `openDocument` 前奏用的原理图页 id；留空即取当前工程里的第一张原理图页 |
 | `freeroutingJar` | *（空）* | Freerouting jar，`lceda_route` 必需 |
 | `javaBin` | `java` | Freerouting 用的 Java |
 | `sesDirWin` | *（空）* | 导入用的 `board.ses` 落盘目录（Windows 可见），`lceda_route` 必需 |
@@ -145,8 +145,8 @@ jar 该放哪、SES 目录为什么必须在 Windows 侧，见 [SETUP.md](SETUP.
 
 | 内容 | 项目级 | 全局（profile） |
 | --- | --- | --- |
-| 用哪个工程 | 会话在哪个目录跑：那里唯一的 `.eprj3` | bundle 行上的 `projectPath` |
-| `lceda-dev` 技能 | `<工程>/.dsh/skills/lceda-dev/SKILL.md`（或 `.agents/skills/…`）优先，盖过随包那份 | 装在包里，安装时注册进内存 |
+| 用哪个工程 | 会话工作区里唯一的 `.eprj3`（**优先**，换工程只需换会话目录） | bundle 行上的 `projectPath`（工作区里没有或有多个工程时的兜底） |
+| 两个技能（`lceda-dev` / `lceda-init`） | `<工程>/.dsh/skills/<名>/SKILL.md`（或 `.agents/skills/…`）优先，盖过随包那份 | 装在包里，安装时注册进内存 |
 | 十一个工具 | — | profile |
 | MCP server | 不用：插件直接调 `lceda-pro` 自己的 CLI，不写 `.dsh/mcp.json` | — |
 
@@ -183,7 +183,8 @@ DSH 没有「项目级插件配置」这种文件：工程靠「会话在哪里�
 真正传给 Freerouting 的只有四样：每个网络类的线宽、间距、过孔焊盘/孔径、层类型（都装在
 DSN 里）。网对网规则、区域规则、差分对、等长组只影响 LCEDA 自己的 DRC，所以 `lceda_rules`
 只写线宽/间距/过孔，其余留给 GUI。默认预设：信号 0.2 mm、电源 0.5 mm、地 0.3 mm、间距
-0.15 mm、过孔 0.6/0.3 mm。
+0.15 mm、过孔 0.6/0.3 mm。有些构建在 headless 下 `pcb_Drc` 没有画布订阅：这时 read/apply 返回
+`available: false` 而不是报错，规则改到 GUI 里设（设计 → 规则），或用板子现有规则直接布线。
 
 长列表只回「条数 + 前几行」，全量落在 `<workDir>/reports/`；前几行不够时加
 `full: true`。每次写完都要读回核对：导入没有落地任何走线是错误，不是部分成功。
@@ -289,12 +290,13 @@ dsh plugin --profile <profile> remove dsh-lceda                                 
 | --- | --- |
 | `LCEDA Pro not found: install it, or set config exePath ...` | 装 LCEDA 专业版，或把 `exePath` 指到 `lceda-pro.exe`（WSL `/mnt/d/…`，Windows `D:\…`）；报错里会列出探测过的每个盘根 |
 | `cannot start "<exePath>" ... ENOENT` | 配置的路径不存在——改 `exePath`，或清空它回退自动探测 |
-| `no project path` / `found N .eprj3 files` | 传 `.eprj3` 路径；工作区里有多个时设 `projectPath` |
+| `no single .eprj3 was found in the session workspace` / `found N .eprj3 files` | 把会话开到工程目录里，或传 `.eprj3` 路径；工作区确实有多个时设 `projectPath` |
 | `config pcbUuid is not set` / `schUuid` | 为对应板/页设置文档 id（见「配置」） |
 | `user GUI session open (...)` | 关 GUI，或明知 `.eprj3` 同步会覆盖再设 `allowGuiConcurrent: true` |
 | 工具报 `... is not a function` | 你的 LCEDA Pro 版本改名或移除了该调用：先用 `lceda_run {"code":"Object.keys(eda)"}` 探测，见「API 面与能力范围」 |
 | `getAll` 返回 `null` 或会话直接挂 | `lceda_session` `{ "action": "clean" }` 后重试；无头 canvas 订阅很脆 |
 | DRC 把会话搞崩 | `lceda_check` 会回退到 `getDrcResult`；要权威报告在 GUI 里跑 `drc` |
+| `lceda_rules` 返回 `available: false` | 这个构建 headless 下没有 `pcb_Drc` 订阅：规则去 GUI 设（设计 → 规则），或直接用板子现有规则 `lceda_route` |
 | `lceda_route` 报 jar/java 缺失 | 设 `freeroutingJar`、`javaBin`，同一 shell 里 `java -version` 要能跑 |
 | Freerouting 跑完仍有未布通网 | 调大 `routeTimeoutMs` / `passes`，或先手工布；Freerouting 不保留手画总线 |
 | `board.ses` 没导入 | `sesDirWin` 必须是 Windows 编辑器能读到的路径（`D:\...` 或 `/mnt/d/...`，不能只在 WSL 里） |

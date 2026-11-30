@@ -140,9 +140,9 @@ profile row that installed the plugin, under the same `id` the bundle inserted:
 | --- | --- | --- |
 | `exePath` | *(empty)* | Path to `lceda-pro.exe`: WSL `/mnt/d/Program Files/…` or native Windows `D:\Program Files\…`. Empty: auto-detected under `Program Files{, (x86)}` on every drive (WSL `/mnt/<letter>`, Windows existing `C:`–`Z:`), so a D:/E: install works too |
 | `spawnCwd` | *(empty)* | cwd for the Windows exe; empty = the drive root of `exePath` (a drive root avoids UNC cwd issues) |
-| `projectPath` | *(empty)* | Windows `.eprj3` opened headless. Empty = the only `.eprj3` in the session workspace; set it when there are several |
-| `pcbUuid` | *(empty)* | PCB document id for the `openDocument` prelude; empty = the first board inside `projectPath` |
-| `schUuid` | *(empty)* | schematic page id for the `openDocument` prelude; empty = the first schematic page inside `projectPath` |
+| `projectPath` | *(empty)* | Windows `.eprj3` opened headless. Empty = the only `.eprj3` in the session workspace. Set it only as a fallback for a workspace with no project or several — it never overrides the session workspace |
+| `pcbUuid` | *(empty)* | PCB document id for the `openDocument` prelude; empty = the first board of the current project |
+| `schUuid` | *(empty)* | schematic page id for the `openDocument` prelude; empty = the first schematic page of the current project |
 | `freeroutingJar` | *(empty)* | Freerouting jar; required by `lceda_route` |
 | `javaBin` | `java` | Java binary for Freerouting |
 | `sesDirWin` | *(empty)* | Windows-visible dir where `board.ses` is placed for import; required by `lceda_route` |
@@ -162,9 +162,9 @@ path, e.g. `$.invokeTimeoutMs expected number but got nope`.
 
 | what | project level | profile (global) |
 | --- | --- | --- |
-| which project | where the session runs: the only `.eprj3` under it is used | `projectPath` on the bundle row |
-| the `lceda-dev` skill | `<project>/.dsh/skills/lceda-dev/SKILL.md` (or `.agents/skills/…`) outranks the bundled copy | shipped in the package, registered in memory on install |
-| the ten tools | — | profile |
+| which project | the only `.eprj3` in the session workspace (**wins**, so switching projects is switching the session directory) | `projectPath` on the bundle row (fallback for no project or several) |
+| the two skills (`lceda-dev` / `lceda-init`) | `<project>/.dsh/skills/<name>/SKILL.md` (or `.agents/skills/…`) outranks the bundled copy | shipped in the package, registered in memory on install |
+| the eleven tools | — | profile |
 | MCP server | not used: the plugin drives `lceda-pro`'s own CLI, so nothing is written to `.dsh/mcp.json` | — |
 
 DSH has no per-project plugin config file: the project is chosen by where the session
@@ -204,7 +204,9 @@ Only four rule kinds reach Freerouting — per net-class track width, clearance,
 padstack, and layer type (they travel inside the DSN). Net-by-net, region, differential-pair
 and equal-length rules stay inside LCEDA's own DRC, so `lceda_rules` sets widths/clearance/via
 and leaves the rest to the GUI. Default preset: signal 0.2 mm, power 0.5 mm, ground 0.3 mm,
-clearance 0.15 mm, via 0.6/0.3 mm.
+clearance 0.15 mm, via 0.6/0.3 mm. Some builds have no canvas subscription for `pcb_Drc`
+headless: read/apply then return `available: false` instead of throwing, and the rules belong
+in the GUI (设计 → 规则) — or route with whatever rules the board already has.
 
 Long lists come back as a count plus the first rows, with the full list written to
 `<workDir>/reports/`; ask for `full: true` when the first rows are not enough. Every
@@ -335,12 +337,13 @@ sessions it owns.
 | --- | --- |
 | `LCEDA Pro not found: install it, or set config exePath ...` | install LCEDA Pro, or set `exePath` to `lceda-pro.exe` (WSL `/mnt/d/…`, Windows `D:\…`); the message lists every drive root it probed |
 | `cannot start "<exePath>" ... ENOENT` | the configured path does not exist — fix `exePath`, or clear it to fall back to auto-detection |
-| `no project path` / `found N .eprj3 files` | pass a `.eprj3` path, or set `projectPath` when the workspace holds several |
+| `no single .eprj3 was found in the session workspace` / `found N .eprj3 files` | start the session in the project directory, or pass a `.eprj3` path; set `projectPath` when the workspace really holds several |
 | `config pcbUuid is not set` / `schUuid` | the project has no board/page of that kind — set the document id explicitly (see Configuration) |
 | `user GUI session open (...)` | close the GUI, or set `allowGuiConcurrent: true` knowing `.eprj3` sync can overwrite |
 | a tool fails with `... is not a function` | your LCEDA Pro build renamed or dropped that call: probe `lceda_run {"code":"Object.keys(eda)"}`, see [API surface and scope](#api-surface-and-scope) |
 | `getAll` returns `null`, or the session dies | `lceda_session` `{ "action": "clean" }`, retry; headless canvas subscriptions are fragile |
 | DRC crashes the session | `lceda_check` falls back to `getDrcResult`; run `drc` in the GUI for an authoritative report |
+| `lceda_rules` returns `available: false` | this build has no `pcb_Drc` subscription headless: set the rules in the GUI (设计 → 规则), or route with the rules the board already has |
 | `lceda_route` fails: jar/java missing | set `freeroutingJar`, `javaBin`; `java -version` must work in the same shell |
 | Freerouting ends with unrouted nets | raise `routeTimeoutMs` / `passes`, or pre-route those nets; Freerouting does not preserve hand-drawn buses |
 | `board.ses` not imported | `sesDirWin` must be a path the Windows editor can read (`D:\...` or `/mnt/d/...`; not a WSL-only path) |

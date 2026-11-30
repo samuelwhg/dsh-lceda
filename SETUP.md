@@ -100,7 +100,7 @@ Windows 可见的 SES 目录和当前工作区的 `.eprj3`，把**仍然为空**
 
 | 情况 | 键 |
 | --- | --- |
-| 工作区里有多个工程，或工程不在会话目录 | `projectPath`（Windows 形式 `D:\...`） |
+| 工作区里有多个工程，或工程不在会话目录之间切换 | `projectPath`（Windows 形式 `D:\...`；只在工作区里没有/有多个工程时生效，不会压过会话工作区） |
 | LCEDA 装在非常规位置 | `exePath`（WSL `/mnt/d/...`，原生 `D:\...`） |
 | 要用 `lceda_route` | `freeroutingJar`、`sesDirWin`（Windows 可见），可选 `javaBin`（默认 `java`） |
 

@@ -163,6 +163,11 @@ function workspaceLabel(): string {
   return dir ? `the session workspace (${dir})` : 'the workspace (cwd)'
 }
 
+/** Artifacts go where the docs promise: a relative workDir resolves under the session workspace. */
+function workDirOf(cfg: ConfigShape): string {
+  return path.resolve(projectScope.getStore()?.dir ?? process.cwd(), cfg.workDir)
+}
+
 /**
  * A failure that means the API is not available in this build/canvas (no subscription), not a
  * bug in the code we sent: degrade instead of recording an issue.
@@ -200,7 +205,7 @@ export function needUuid(cfg: ConfigShape, kind: 'pcb' | 'sch'): string {
  * the model only pays for the head of the list.
  */
 function brief(cfg: ConfigShape, name: string, items: unknown[], limit = 30): Record<string, Json> {
-  const dir = path.join(cfg.workDir, 'reports')
+  const dir = path.join(workDirOf(cfg), 'reports')
   fs.mkdirSync(dir, { recursive: true })
   const file = path.join(dir, `${name}-${new Date().toISOString().replace(/[:.]/g, '-')}.json`)
   fs.writeFileSync(file, JSON.stringify(items))
@@ -221,10 +226,10 @@ const PLUGIN = `${pkg.name}@${pkg.version}`
  */
 function reportFailure(cfg: ConfigShape, tool: string, input: unknown, e: unknown): void {
   if (!countable(e)) return
-  const rec = recordFailure({ dir: issuesDir(cfg.workDir), plugin: PLUGIN, tool, input, error: e })
+  const rec = recordFailure({ dir: issuesDir(workDirOf(cfg)), plugin: PLUGIN, tool, input, error: e })
   if (rec && e instanceof Error) {
     e.message +=
-      `\n[recorded as ${rec.id} in ${issuesDir(cfg.workDir)}; ` +
+      `\n[recorded as ${rec.id} in ${issuesDir(workDirOf(cfg))}; ` +
       `lceda_report { "action": "submit", "id": "${rec.id}" } files it upstream, "solve" attaches the fix]`
   }
 }
@@ -302,7 +307,7 @@ export function apply(ctx: Context, config: ConfigShape): void {
     },
     output: { schema: { type: 'object', additionalProperties: true }, render: jsonRender },
     async execute(args): Promise<Record<string, Json>> {
-      const dir = issuesDir(cfg.workDir)
+      const dir = issuesDir(workDirOf(cfg))
       if (args.action === 'list') {
         const issues = listIssues(dir)
         return {
@@ -566,7 +571,7 @@ if (want.some((k) => ['bom','netlist','svg','png'].includes(k))) {
 }
 return out;`
       const map = (await call(cfg, owned, args.session, code, undefined, 240000)) as unknown as Record<string, string>
-      const dir = args.outDir ?? path.join(cfg.workDir, 'exports')
+      const dir = args.outDir ?? path.join(workDirOf(cfg), 'exports')
       fs.mkdirSync(dir, { recursive: true })
       const files: { kind: string; file: string; bytes: number }[] = []
       const ext: Record<string, string> = { gerber: 'zip', bom: 'csv', pnp: 'csv', pdf: 'pdf', netlist: 'net', svg: 'svg', png: 'png' }
@@ -594,7 +599,7 @@ return out;`
     async execute(args) {
       if (!cfg.freeroutingJar || !cfg.sesDirWin) throw new Error('lceda_route requires config freeroutingJar and sesDirWin: run lceda_setup (say 配置 lceda 环境) to fill them from this machine (see README.md#configuration)')
       await guardGui(cfg)
-      const dir = args.workDir ?? cfg.workDir
+      const dir = args.workDir ?? workDirOf(cfg)
       fs.mkdirSync(dir, { recursive: true })
       const dsnPath = path.join(dir, 'board.dsn')
       const sesPath = path.join(dir, 'board.ses')

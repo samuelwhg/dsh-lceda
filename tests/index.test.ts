@@ -1,5 +1,5 @@
 import { EventEmitter } from 'node:events'
-import { mkdtempSync, readdirSync, readFileSync, writeFileSync } from 'node:fs'
+import { existsSync, mkdtempSync, readdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { describe, expect, it, vi } from 'vitest'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
@@ -200,6 +200,25 @@ describe('project resolution', () => {
     const err = await run({ code: 'return 1', doc: 'pcb', write: false, session: 's1' }, { agent: {} }).catch((e: Error) => e)
     expect(String((err as Error).message)).toContain('pinned.eprj3')
     expect(String((err as Error).message)).toContain('has no board')
+  })
+
+  it('writes artifacts under the session workspace when workDir is relative', async () => {
+    const dir = mkdtempSync(join(tmpdir(), 'lceda-ws-'))
+    writeFileSync(
+      join(dir, 'board.eprj3'),
+      JSON.stringify({ profile: { pcbs: { 'sess-board-uuid': {} }, sheets: { 'sess-sch-uuid': {} } } }),
+    )
+    spawnMock.mockImplementation(() => cliChild({ ok: true, value: [] }))
+    const { ctx, tools } = fakeCtx()
+    ;(ctx as Record<string, unknown>).workingDirectory = { ensure: async () => dir }
+    apply(ctx as never, Config({ projectPath: 'D:\\work\\pinned.eprj3', exePath: process.execPath, workDir: '.dsh-lceda' } as never))
+
+    await (tools.lceda_export.execute as (a: unknown, e?: unknown) => Promise<unknown>)(
+      { kinds: ['bom'], session: 's1' },
+      { agent: {} },
+    )
+    // workDir is relative in this config, so the artifacts must land under the session workspace.
+    expect(existsSync(join(dir, '.dsh-lceda', 'exports'))).toBe(true)
   })
 
   it('degrades lceda_rules when the DRC canvas subscription is missing', async () => {
