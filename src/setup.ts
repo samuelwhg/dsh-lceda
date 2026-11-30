@@ -83,7 +83,7 @@ export async function planSetup(cfg: Config, home = os.homedir()): Promise<Setup
     problems.push('Freerouting jar: not found; download one (https://github.com/freerouting/freerouting/releases) or set config freeroutingJar')
   }
 
-  const sesDirWin = cfg.sesDirWin || (await defaultSesDirWin())
+  const sesDirWin = cfg.sesDirWin || (await defaultSesDirWin()) || undefined
   if (sesDirWin) {
     if (!cfg.sesDirWin) writes.sesDirWin = sesDirWin
   } else {

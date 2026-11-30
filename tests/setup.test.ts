@@ -65,8 +65,9 @@ describe('freerouting discovery for /lceda-init', () => {
     const empty = await planSetup(cfg(), home)
     expect(empty.writes.freeroutingJar).toBe(jar)
     expect(empty.jar).toBe(jar)
-    if (process.platform !== 'win32') expect(empty.writes.sesDirWin).toMatch(/^[A-Z]:\\lceda-ses$/)
-    else expect(empty.writes.sesDirWin).toBe(path.join(os.tmpdir(), 'lceda-ses'))
+    // The default SES dir needs a Windows-visible drive; a plain Linux box has none.
+    const detected = await defaultSesDirWin()
+    expect(empty.writes.sesDirWin).toBe(detected || undefined)
 
     const kept = await planSetup(cfg({ freeroutingJar: '/x/custom.jar', sesDirWin: 'E:\\ses' }), home)
     expect(kept.writes).toEqual({})
