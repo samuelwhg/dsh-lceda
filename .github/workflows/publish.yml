@@ -55,9 +55,11 @@ jobs:
           npm whoami
           npm publish --access public --provenance
           # 发布命令返回 0 不等于版本真的到了 registry（曾经静默成功过一次）：回查确认。
+          # npm view 走 CDN，新版本可能几分钟后才可见（0.1.3 就这样误报过一次），
+          # 所以同时查 registry 上的版本文档，任一看到即算发布成功。
           v="$(node -p 'require("./package.json").version')"
-          for i in $(seq 1 12); do
-            if npm view "dsh-lceda@$v" version >/dev/null 2>&1; then
+          for i in $(seq 1 24); do
+            if curl -fsS -o /dev/null "https://registry.npmjs.org/dsh-lceda/$v" || npm view "dsh-lceda@$v" version >/dev/null 2>&1; then
               echo "verified dsh-lceda@$v on the registry"
               exit 0
             fi
