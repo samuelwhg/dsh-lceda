@@ -61,7 +61,7 @@ export interface SetupReport {
  * What this machine needs configured for the plugin, given the current config.
  * Values that are already set are kept; only empty fields are filled.
  */
-export async function planSetup(cfg: Config, home = os.homedir()): Promise<SetupReport> {
+export async function planSetup(cfg: Config, home = os.homedir(), projectOverride?: string): Promise<SetupReport> {
   const writes: Partial<Config> = {}
   const problems: string[] = []
 
@@ -92,10 +92,16 @@ export async function planSetup(cfg: Config, home = os.homedir()): Promise<Setup
 
   let project: string | undefined
   try {
-    project = soleProject(cfg.projectPath)
+    project = projectOverride || soleProject(cfg.projectPath)
   } catch (e) {
-    problems.push((e as Error).message)
+    const msg = (e as Error).message
+    problems.push(
+      msg.includes('no project path')
+        ? '工程: 没找到 .eprj3——工程由会话的工作目录决定，在有工程的目录里开会话；或设置 config projectPath（换工程时要跟着改）'
+        : msg,
+    )
   }
+  if (project && !cfg.projectPath) writes.projectPath = project
 
   return { exe, java, jar, sesDirWin, project, writes, problems }
 }

@@ -28,7 +28,7 @@ describe('document ids from the project file', () => {
     const path = await fixture({ sheets: { bbb222: {} } })
     expect(() => needUuid(Config({ projectPath: path } as never), 'pcb')).toThrow('pcbUuid is not set')
     expect(() => needUuid(Config({ projectPath: path } as never), 'pcb')).toThrow('has no board')
-    expect(() => needUuid(Config({} as never), 'sch')).toThrow('no .eprj3 was found')
+    expect(() => needUuid(Config({} as never), 'sch')).toThrow('no single .eprj3 was found in the workspace')
   })
 
   it('derives ids again after the project file changes', async () => {

@@ -5,6 +5,7 @@ import { spawn } from 'node:child_process'
 import fs from 'node:fs'
 import path from 'node:path'
 import { createRequire } from 'node:module'
+import { AsyncLocalStorage } from 'node:async_hooks'
 import { fileURLToPath } from 'node:url'
 import { Config } from './config'
 import type { Config as ConfigShape } from './config'
@@ -108,13 +109,73 @@ export function projectIds(projectPath: string): ProjectIds {
   }
 }
 
-/** Configured project, else the only .eprj3 in the workspace; '' when neither resolves. */
+/**
+ * The calling session's workspace for this tool call, carried through async calls.
+ * The plugin process cwd is NOT the session workspace under a multi-session host, so
+ * every project lookup starts from here and only falls back to cwd.
+ */
+const projectScope = new AsyncLocalStorage<{ dir?: string }>()
+
+/** The project last opened by `lceda_session open` — used when the workspace has no single `.eprj3`. */
+let openedProject: string | undefined
+
+interface ExecLike { agent?: unknown; signal?: AbortSignal }
+interface WorkingDirectoryLike { ensure?: (agent: unknown, signal?: AbortSignal) => Promise<string> }
+
+/** Session working directory; undefined when the host composes no working-directory service. */
+export async function workspaceDir(ctx: Context, exec?: ExecLike): Promise<string | undefined> {
+  const wd = (ctx as unknown as { workingDirectory?: WorkingDirectoryLike }).workingDirectory
+  if (wd?.ensure === undefined || exec?.agent === undefined) return undefined
+  try {
+    return await wd.ensure(exec.agent, exec.signal)
+  } catch {
+    return undefined
+  }
+}
+
+/**
+ * Configured project, else the only `.eprj3` in the session workspace, else the project the
+ * last `open` targeted, else cwd. The session workspace wins over a pinned `projectPath` so
+ * switching projects does not silently keep operating on the configured one.
+ */
 export function projectOf(cfg: ConfigShape): string {
+  const dir = projectScope.getStore()?.dir
+  if (dir) {
+    try {
+      return soleProject(undefined, dir)
+    } catch {
+      // empty or ambiguous workspace: a deliberately set projectPath is the disambiguator
+      if (cfg.projectPath) return cfg.projectPath
+    }
+  }
   if (cfg.projectPath) return cfg.projectPath
+  if (openedProject) return openedProject
   try {
     return soleProject()
   } catch {
     return ''
+  }
+}
+
+/** Where every project lookup starts, for error messages: the session workspace, else cwd. */
+function workspaceLabel(): string {
+  const dir = projectScope.getStore()?.dir
+  return dir ? `the session workspace (${dir})` : 'the workspace (cwd)'
+}
+
+/**
+ * A failure that means the API is not available in this build/canvas (no subscription), not a
+ * bug in the code we sent: degrade instead of recording an issue.
+ */
+const WITHOUT_SUBSCRIPTION = /主题消息|订阅|not subscribed|No relevant subscription|Cannot read properties of null/i
+
+/** Shape lceda_rules returns when the DRC API is unreachable headless. */
+function rulesUnavailable(message: string, extra: Record<string, Json> = {}): Record<string, Json> {
+  return {
+    available: false,
+    reason: message,
+    hint: 'pcb_Drc has no subscription in this headless canvas: read/set these in the LCEDA GUI (设计 → 规则) before routing, or route with whatever rules the board already has',
+    ...extra,
   }
 }
 
@@ -126,7 +187,7 @@ export function needUuid(cfg: ConfigShape, kind: 'pcb' | 'sch'): string {
   if (!u) {
     throw new Error(
       `config ${kind}Uuid is not set and ` +
-        (project ? `project "${project}" has no ${what}` : 'no .eprj3 was found') +
+        (project ? `project "${project}" has no ${what}` : `no single .eprj3 was found in ${workspaceLabel()}`) +
         `; pass the project path, set config projectPath, or set ${kind}Uuid directly (see README.md#configuration)`,
     )
   }
@@ -170,6 +231,7 @@ function reportFailure(cfg: ConfigShape, tool: string, input: unknown, e: unknow
 
 /** defineTool plus failure capture: every tool's unexpected error lands in <workDir>/issues. */
 function guarded<const S extends ParameterSchemaSpec, const O extends ValueSchemaSpec>(
+  ctx: Context,
   cfg: ConfigShape,
   spec: DefineToolOptions<S, O>,
 ): ToolDefinition {
@@ -179,12 +241,15 @@ function guarded<const S extends ParameterSchemaSpec, const O extends ValueSchem
   return {
     ...t,
     execute: async (args: unknown, exec: never) => {
-      try {
-        return await execute(args, exec)
-      } catch (e) {
-        reportFailure(cfg, t.name, args, e)
-        throw e
-      }
+      const dir = await workspaceDir(ctx, exec as ExecLike).catch(() => undefined)
+      return projectScope.run({ dir }, async () => {
+        try {
+          return await execute(args, exec)
+        } catch (e) {
+          reportFailure(cfg, t.name, args, e)
+          throw e
+        }
+      })
     },
   } as ToolDefinition
 }
@@ -203,7 +268,7 @@ interface CommandsLike {
   register: (command: {
     name: string
     description: string
-    handler: () => Promise<{ kind: 'success' | 'error'; text: string }>
+    handler: (invocation?: ExecLike) => Promise<{ kind: 'success' | 'error'; text: string }>
   }) => () => void
 }
 
@@ -227,13 +292,19 @@ async function saveSetup(ctx: Context, writes: Record<string, unknown>): Promise
 
 /** Report from `/lceda-init`: what this machine has, what was written, and the one next step. */
 async function initText(ctx: Context, cfg: ConfigShape): Promise<string> {
-  const r = await planSetup(cfg)
+  let project: string | undefined
+  try {
+    project = projectOf(cfg)
+  } catch {
+    project = undefined
+  }
+  const r = await planSetup(cfg, undefined, project)
   const lines = ['lceda 环境自检：']
   lines.push(`- LCEDA exe: ${r.exe ?? '未找到'}`)
   lines.push(`- Java (javaBin=${cfg.javaBin}): ${r.java ?? '起不来'}`)
   lines.push(`- Freerouting: ${r.jar ?? '未找到'}`)
   lines.push(`- SES 目录: ${r.sesDirWin ?? '未找到'}`)
-  lines.push(`- 工程: ${r.project ?? '没有（在工程目录里开会话）'}`)
+  lines.push(`- 工程: ${r.project ?? '没有——在工程目录里开会话，或设置 config projectPath'}`)
   const writes = { ...r.writes } as Record<string, unknown>
   if (Object.keys(writes).length) lines.push(`写入配置：${await saveSetup(ctx, writes)}（插件会重启一次，之后直接生效）`)
   else lines.push('配置无需改动。')
@@ -252,7 +323,7 @@ export function apply(ctx: Context, config: ConfigShape): void {
   }, 'dsh-lceda owned sessions')
 
 
-  ctx.tools.register(guarded(cfg, {
+  ctx.tools.register(guarded(ctx, cfg, {
     name: 'lceda_report',
     description: 'Failure ledger: unexpected lceda_* errors are recorded under <workDir>/issues with paths and tokens redacted. `list` shows the records; `search` looks for the same failure locally and in the GitHub tracker (borrow the fix if it is known); `solve` stores the fix; `submit` folds the problem+fix into a matching issue or files a new one, through your own authenticated gh CLI (nothing is sent without it).',
     parameters: {
@@ -366,12 +437,15 @@ export function apply(ctx: Context, config: ConfigShape): void {
         commands.register({
           name: 'lceda-init',
           description: 'Detect LCEDA, Java and Freerouting on this machine and fill the empty dsh-lceda config fields',
-          handler: async () => {
-            try {
-              return { kind: 'success', text: await initText(cctx, cfg) }
-            } catch (e) {
-              return { kind: 'error', text: `lceda-init failed: ${String((e as Error).message)}` }
-            }
+          handler: async (invocation) => {
+            const dir = await workspaceDir(ctx, invocation).catch(() => undefined)
+            return projectScope.run({ dir }, async () => {
+              try {
+                return { kind: 'success' as const, text: await initText(cctx, cfg) }
+              } catch (e) {
+                return { kind: 'error' as const, text: `lceda-init failed: ${String((e as Error).message)}` }
+              }
+            })
           },
         }),
       'dsh-lceda command lceda-init',
@@ -418,7 +492,7 @@ export function apply(ctx: Context, config: ConfigShape): void {
     }
   })
 
-  ctx.tools.register(guarded(cfg, {
+  ctx.tools.register(guarded(ctx, cfg, {
     name: 'lceda_session',
     description: 'Manage LCEDA Pro headless sessions: open (headless, returns sessionId), list, close (destroy), clean (close stale CLI-origin sessions not owned by this plugin). User GUI sessions are never closed.',
     parameters: {
@@ -430,9 +504,11 @@ export function apply(ctx: Context, config: ConfigShape): void {
     async execute(args) {
       if (args.action === 'list') return { sessions: await listSessions(cfg) } as unknown as Record<string, Json>
       if (args.action === 'open') {
-        const id = await openHeadless(cfg, args.path)
+        const p = args.path || cfg.projectPath || soleProject(undefined, projectScope.getStore()?.dir)
+        const id = await openHeadless(cfg, p)
+        openedProject = p
         owned.push(id)
-        return { sessionId: id } as unknown as Record<string, Json>
+        return { sessionId: id, projectPath: p } as unknown as Record<string, Json>
       }
       if (args.action === 'close') {
         const id = args.session ?? owned.pop()
@@ -453,7 +529,7 @@ export function apply(ctx: Context, config: ConfigShape): void {
     },
   }))
 
-  ctx.tools.register(guarded(cfg, {
+  ctx.tools.register(guarded(ctx, cfg, {
     name: 'lceda_run',
     description: 'Run editor JavaScript in a headless LCEDA session (eda namespace, async body, return value reported). doc=pcb|sch opens+waits for that document first. ok:true only means the code ran: validate business results inside the code and throw on failure. Write ops refuse while a user GUI session is open.',
     parameters: {
@@ -474,7 +550,7 @@ export function apply(ctx: Context, config: ConfigShape): void {
     },
   }))
 
-  ctx.tools.register(guarded(cfg, {
+  ctx.tools.register(guarded(ctx, cfg, {
     name: 'lceda_export',
     description: 'Export manufacturing/design artifacts and decode them to a local directory: gerber (zip), bom (csv), pnp (csv), pdf (assembly), netlist (Protel2), svg/png (schematic). CSV UTF-16LE is normalized to UTF-8.',
     parameters: {
@@ -524,7 +600,7 @@ return out;`
     },
   }))
 
-  ctx.tools.register(guarded(cfg, {
+  ctx.tools.register(guarded(ctx, cfg, {
     name: 'lceda_route',
     description: 'Autoroute cycle: (clearRouting unless keepExisting) -> export Specctra DSN -> run Freerouting headless -> import SES back -> counts what actually landed. Throws when the import produced no track: a failed import is not a partial success. Pre-drawn buses are NOT preserved by Freerouting; draw them after import.',
     parameters: {
@@ -584,7 +660,7 @@ return { imported, tracks: lines.length, vias: (vias || []).length, rules: byTra
     },
   }))
 
-  ctx.tools.register(guarded(cfg, {
+  ctx.tools.register(guarded(ctx, cfg, {
     name: 'lceda_rules',
     description:
       'Read the design rules that reach the autorouter, or write a routing-ready preset into them. Read returns the named track/clearance/via rule sets, the per-net assignment and net classes. Apply adds value-named rule sets and points every net at the matching one (ground / power / signal by name); rerunning with the same numbers is a no-op. Only track width, clearance, via padstack and layer type reach Freerouting: net-by-net, region, differential-pair and length rules stay inside LCEDA DRC.',
@@ -637,7 +713,11 @@ return {
   byTrack,
   netNames: nets.map((r) => r.name),
 }`
-      const read = (await call(cfg, owned, args.session, code, undefined, 180000)) as unknown as {
+      const read = (await call(cfg, owned, args.session, code, undefined, 180000).catch((e: Error) => {
+        const msg = String(e?.message ?? e)
+        if (WITHOUT_SUBSCRIPTION.test(msg)) return null
+        throw e
+      })) as unknown as {
         configName: string
         track: { name: string; width: number | null }[]
         spacing: { name: string; clearance: number | null }[]
@@ -647,6 +727,7 @@ return {
         byTrack: Record<string, number>
         netNames: string[]
       }
+      if (read === null) return rulesUnavailable('pcb_Drc.getCurrentRuleConfiguration() is unreachable in this headless canvas', { action: args.action ?? 'read' })
       const plan = planFor(preset)
       const out: Record<string, Json> = {
         configName: read.configName,
@@ -709,12 +790,19 @@ const netWrote = await d.overwriteNetRules(nets);
 let saved = false;
 if (netWrote && ${args.save === false ? 'false' : 'true'}) saved = !!(await eda.pcb_Document.save());
 return { wrote, netWrote, saved, before, after: count((await d.getNetRules()) || []) };`
-      const res = (await call(cfg, owned, args.session, applyCode, undefined, 180000)) as unknown as Record<string, Json>
+      let res: Record<string, Json> | null
+      try {
+        res = (await call(cfg, owned, args.session, applyCode, undefined, 180000)) as unknown as Record<string, Json>
+      } catch (e) {
+        const msg = String((e as Error)?.message ?? e)
+        if (!WITHOUT_SUBSCRIPTION.test(msg)) throw e
+        return rulesUnavailable(msg, { ...out, applied: null })
+      }
       return { ...out, applied: res, next: 'run lceda_route, then lceda_check to confirm the board still matches the netlist' }
     },
   }))
 
-  ctx.tools.register(guarded(cfg, {
+  ctx.tools.register(guarded(ctx, cfg, {
     name: 'lceda_check',
     description: 'Verify the board: drc (pcb_Drc.check with getDrcResult fallback; headless check can crash the session), nets (pad nets vs an expected ref|pin->net JSON file), conn (union-find over pads/tracks/vias; pour copper is NOT counted, GND-only-by-pour reads as isolated), all.',
     parameters: {
@@ -790,7 +878,7 @@ return { ran, result, note };`
     },
   }))
 
-  ctx.tools.register(guarded(cfg, {
+  ctx.tools.register(guarded(ctx, cfg, {
     name: 'lceda_pour',
     description: 'Copper pour maintenance: rebuild (rebuildCopperRegion on every pour + save; create does NOT fill), connectMode (set pad/track connect mode 0=none 1=thermal 2=solid in the DRC rule config via single-arg overwriteCurrentRuleConfiguration, then rebuild). Inner layers must not carry solid pour when inner signal tracks exist.',
     parameters: {
@@ -826,7 +914,7 @@ return { pours: pours.length };`
     },
   }))
 
-  ctx.tools.register(guarded(cfg, {
+  ctx.tools.register(guarded(ctx, cfg, {
     name: 'lceda_sch_wire',
     description: 'Connect schematic pins with wires (the engineering-conventional method): each wire is a net name plus a polyline through pin hotspots (getAllPinsByPrimitiveId x,y). Wire endpoints must land exactly on pin coordinates. Net labels are decorative; connectivity comes from wire nets.',
     parameters: {
@@ -864,7 +952,7 @@ return { created: ids.length, ids };`
     },
   }))
 
-  ctx.tools.register(guarded(cfg, {
+  ctx.tools.register(guarded(ctx, cfg, {
     name: 'lceda_sch_netlist',
     description: 'Compile the schematic netlist (Protel2) and optionally diff every ref|pin->net against an expected JSON file. pin.net fields only reflect net labels; this compiled netlist is the source of truth for connectivity.',
     parameters: {

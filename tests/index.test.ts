@@ -1,5 +1,5 @@
 import { EventEmitter } from 'node:events'
-import { mkdtempSync, readdirSync, readFileSync } from 'node:fs'
+import { mkdtempSync, readdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { describe, expect, it, vi } from 'vitest'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
@@ -160,6 +160,58 @@ describe('unconfigured project guards', () => {
   })
 })
 
+describe('project resolution', () => {
+  /** A child whose stdin records the editor code we send. */
+  function recordingChild(codes: string[]) {
+    const child = cliChild({ ok: true, value: null })
+    ;(child.stdin as { write: (s: string) => void }).write = (s: string) => codes.push(s)
+    return child
+  }
+
+  it('works on the session workspace project, not a pinned config projectPath', async () => {
+    const dir = mkdtempSync(join(tmpdir(), 'lceda-ws-'))
+    writeFileSync(
+      join(dir, 'board.eprj3'),
+      JSON.stringify({ profile: { pcbs: { 'sess-board-uuid': {} }, sheets: { 'sess-sch-uuid': {} } } }),
+    )
+    const codes: string[] = []
+    spawnMock.mockImplementation(() => recordingChild(codes))
+    const { ctx, tools } = fakeCtx()
+    ;(ctx as Record<string, unknown>).workingDirectory = { ensure: async () => dir }
+    apply(ctx as never, Config({ projectPath: 'D:\\work\\pinned.eprj3', exePath: process.execPath, workDir: mkdtempSync(join(tmpdir(), 'lceda-w-')) } as never))
+
+    await (tools.lceda_run.execute as (a: unknown, e?: unknown) => Promise<unknown>)(
+      { code: 'return 1', doc: 'pcb', write: false, session: 's1' },
+      { agent: {} },
+    )
+    expect(codes.join('\n')).toContain('sess-board-uuid')
+  })
+
+  it('falls back to the configured project when the workspace has none', async () => {
+    const dir = mkdtempSync(join(tmpdir(), 'lceda-empty-'))
+    const codes: string[] = []
+    spawnMock.mockImplementation(() => recordingChild(codes))
+    const { ctx, tools } = fakeCtx()
+    ;(ctx as Record<string, unknown>).workingDirectory = { ensure: async () => dir }
+    apply(ctx as never, Config({ projectPath: 'D:\\work\\pinned.eprj3', exePath: process.execPath, workDir: mkdtempSync(join(tmpdir(), 'lceda-w-')) } as never))
+
+    // D:\work\pinned.eprj3 cannot be read here, so the id is missing — the message must name it.
+    const run = (tools.lceda_run.execute as (a: unknown, e?: unknown) => Promise<unknown>)
+    const err = await run({ code: 'return 1', doc: 'pcb', write: false, session: 's1' }, { agent: {} }).catch((e: Error) => e)
+    expect(String((err as Error).message)).toContain('pinned.eprj3')
+    expect(String((err as Error).message)).toContain('has no board')
+  })
+
+  it('degrades lceda_rules when the DRC canvas subscription is missing', async () => {
+    spawnMock.mockImplementation(() => cliChild({ ok: false, error: { message: '指定的主题消息在对应的画布内没有相关订阅' } }))
+    const { ctx, tools } = fakeCtx()
+    apply(ctx as never, Config({ projectPath: 'D:\\work\\board.eprj3', exePath: process.execPath, pcbUuid: 'b', workDir: mkdtempSync(join(tmpdir(), 'lceda-w-')) } as never))
+    const out = (await tools.lceda_rules.execute({ action: 'read', session: 's1' })) as Record<string, unknown>
+    expect(out.available).toBe(false)
+    expect(String(out.hint)).toContain('LCEDA GUI')
+  })
+})
+
 describe('plugin wiring', () => {
   it('registers the bundled lceda-dev skill, red lines included', () => {
     const { ctx, skills } = fakeCtx()
@@ -208,7 +260,7 @@ describe('plugin wiring', () => {
     spawnMock.mockImplementation(() => cliChild({ ok: true, value: { sessionId: 's1' } }))
     const { ctx, tools, disposers } = fakeCtx()
     apply(ctx as never, Config({ projectPath: 'D:\\work\\board.eprj3', exePath: process.execPath } as never))
-    expect(await tools.lceda_session.execute({ action: 'open' })).toEqual({ sessionId: 's1' })
+    expect(await tools.lceda_session.execute({ action: 'open' })).toEqual({ sessionId: 's1', projectPath: 'D:\\work\\board.eprj3' })
 
     spawnMock.mockClear()
     spawnMock.mockImplementation(() => cliChild({ ok: true }))

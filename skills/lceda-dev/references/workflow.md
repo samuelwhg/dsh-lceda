@@ -1,6 +1,6 @@
 # 整体顺序与纪律（每次改版开工前读一次）
 
-完整改版走这条线：clean → 改设计 → `lceda_sch_netlist` 核对 →（GUI importChanges 后）`lceda_check nets` → `lceda_rules apply` → `lceda_route` → 重画总线/回流孔/重绑 → `lceda_pour rebuild` → `lceda_check drc/conn` → `lceda_export` → 保存并提交设计变更。
+完整改版走这条线：clean → 改设计 → `lceda_sch_netlist` 核对 →（GUI importChanges 后）`lceda_check nets` → `lceda_rules apply`（headless 不可用时在 GUI 设规则） → `lceda_route` → 重画总线/回流孔/重绑 → `lceda_pour rebuild` → `lceda_check drc/conn` → `lceda_export` → 保存并提交设计变更。
 
 **同一次改版全程用同一个会话**：一条改动就重开 `open` 要等约 90s，还会留下一份 headless 进程（下次 clean 才收）。会话只在开始时建、失败时重建。
 

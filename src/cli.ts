@@ -87,8 +87,8 @@ export function soleProject(explicit?: string, dir = process.cwd()): string {
   if (hits.length === 1) return wslToWin(hits[0])
   throw new Error(
     (hits.length === 0
-      ? 'no project path: pass a .eprj3 path, or set config projectPath, or run in a workspace that has one'
-      : `found ${hits.length} .eprj3 files in the workspace, so pick one: pass its path to the tool, or set config projectPath`) +
+      ? `no project path: pass a .eprj3 path, or set config projectPath, or run in a workspace that has one (looked in ${dir})`
+      : `found ${hits.length} .eprj3 files in the workspace, so pick one: pass its path to the tool, or set config projectPath (looked in ${dir})`) +
       (hits.length > 1 ? ` (${hits.map((h) => `"${wslToWin(h)}"`).join(', ')})` : '') +
       ' (see README.md#configuration)',
   )
@@ -196,7 +196,13 @@ export async function invoke(cfg: Config, sessionId: string, code: string, args?
   const argv = ['invoke', '--session', sessionId, '--ext-uuid', 'eda', '--code-file', '-', '--timeout', String(timeoutMs ?? cfg.invokeTimeoutMs)]
   if (args !== undefined) argv.push('--args', JSON.stringify(args))
   const env = await runCli(cfg, argv, code, (timeoutMs ?? cfg.invokeTimeoutMs) + 30000)
-  if (!env.ok) throw new Error(`invoke failed: ${env.error?.message ?? env.raw.slice(0, 400)}`)
+  if (!env.ok) {
+    const msg = env.error?.message ?? env.raw.slice(0, 400)
+    const hint = /Cannot read properties of null|Cannot read properties of undefined/.test(msg)
+      ? ' (the editor returned null for this call: check the active document type — pcb_* on a schematic page or sch_* on a board returns null — or that the object still exists)'
+      : ''
+    throw new Error(`invoke failed: ${msg}${hint}`)
+  }
   return env.value
 }
 
