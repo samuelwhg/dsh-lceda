@@ -5,7 +5,41 @@ description: 嘉立创 EDA Pro（LCEDA）headless 开发流程与红线。当用
 
 # LCEDA 开发（dsh-lceda）
 
-本页只记操作顺序与红线；工程路径不用手配：会话开在工程文件夹里，插件就用那里唯一的 `.eprj3`（有多个时才需要 `projectPath`）；`pcbUuid`/`schUuid` 留空时自动取工程文件里的第一块板 / 第一张原理图页。
+本页只记操作顺序、验收判据与红线；工程路径不用手配：会话开在工程文件夹里，插件就用那里唯一的 `.eprj3`（有多个时才需要 `projectPath`）；`pcbUuid`/`schUuid` 留空时自动取工程文件里的第一块板 / 第一张原理图页。
+
+## 从哪开始
+
+| 现在的状态 | 第一步 | 算完的条件 |
+|---|---|---|
+| 刚进会话 / 上一轮留了会话 | `lceda_session clean` | 没有 zombie：getAll 不再返回 null、文档不再卡 `notLoaded` |
+| 要改原理图 | `lceda_run` doc=sch 取引脚热点 → `lceda_sch_wire` | `lceda_sch_netlist` 对期望网表 0 失配 |
+| 要改 PCB 走线/器件 | `lceda_run` doc=pcb（改前后各 `lceda_check nets` 一次） | 0 失配 |
+| 要布线 | `lceda_rules` apply → `lceda_route` | tracks>0、unrouted=0、violations=0 |
+| 要铺铜 | `lceda_pour` rebuild | `lceda_check drc` 0 违例；conn 孤立只剩纯铺铜 GND（headless DRC 跑不动时以 nets+conn 为准并在答复里说明） |
+| 要出板 | `lceda_check all` → `lceda_export` | 上面几条全绿，导出文件非空 |
+| 工具报错 | `lceda_report search` | 拿到解法，或自己修好后 `solve` |
+
+一次完整改版走这条线：clean → 改设计 → `lceda_sch_netlist` 核对 →（GUI importChanges 后）`lceda_check nets` → `lceda_rules apply` → `lceda_route` → 重画总线/回流孔/重绑 → `lceda_pour rebuild` → `lceda_check drc/conn` → `lceda_export` → 保存并提交设计变更。
+
+**一步不绿就停下修，别带着坏基底往下做**：网表错着布线等于白布，网表错着铺铜等于白铺。
+
+## 重跑语义
+
+| 操作 | 再跑一次会怎样 |
+|---|---|
+| `lceda_rules apply`（同数值） | 幂等，no-op |
+| `lceda_pour rebuild` | 幂等，重新填充 |
+| `lceda_check` / `lceda_export` / `lceda_sch_netlist` / `lceda_session list` | 只读 |
+| `lceda_run` | 看代码；写操作自己保证幂等（先 getAll 查再改，别盲目 create） |
+| `lceda_sch_wire` | **非幂等**：每次新建导线，重跑前先查已有导线，否则叠出重复线 |
+| `lceda_route` | **非幂等且破坏性**：默认先 clearRouting 删光旧走线；只在已有走线上补布用 `keepExisting: true` |
+| GUI importChanges | **破坏性**：重排全部焊盘网络，做完必须 `lceda_check nets` |
+
+## 什么时候先问用户
+
+- 直接做：只读查询、`lceda_check`、`lceda_export`、建/关会话、规则读取。
+- 先说一句再动手：`lceda_route`（会清掉旧走线）、GUI 里 importChanges（会重排网表）、`lceda_report submit`（发到 GitHub）。
+- 工具自己会拒的场景不必再问，按报错处理：用户 GUI 开着时的写操作、跑不了的 headless 操作（返回 handoff 交用户 GUI）。
 
 ## 工具选择
 - 会话：`lceda_session` open/list/close/clean。**动手前先 clean**：zombie headless 会话会让 getAll 返回 null，或让文档永远 `notLoaded`（`openDocument` 还给 tab，状态不前进；就绪探测现在会直接报这个原因）。
@@ -29,6 +63,3 @@ description: 嘉立创 EDA Pro（LCEDA）headless 开发流程与红线。当用
 4. **内层不铺实心铜**当内层有信号走线（会短路）；GND 靠顶/底铺铜+回流孔，TH GND 焊盘若留隔离环需短线桥接到既有 GND 过孔。
 5. headless 做不了：符号创建/改封装引用/泪滴/部分 GUI 对话框 → 返回 handoff 说明交用户 GUI，不要假成功。
 6. 信号过孔旁补 GND 回流孔；铺铜前泪滴（GUI：工具→泪滴）。
-
-## 典型顺序
-clean → run/sch_wire 改设计 → sch_netlist 核对 → （GUI 同步或 importChanges 后）check nets → rules apply → route → 重画总线+回流孔+重绑 → pour rebuild → check drc/conn → export → 保存并提交设计变更。
