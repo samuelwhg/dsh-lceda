@@ -1,8 +1,8 @@
 name: publish
 
-# Trusted Publisher (OIDC): npm trusts this workflow, so no NODE_AUTH_TOKEN and no OTP.
-# Configure once on npmjs.com -> dsh-lceda -> Settings -> Trusted Publisher:
-#   GitHub Actions, owner samuelwhg, repo dsh-lceda, workflow publish.yml, environment (blank)
+# Publishes with a granular access token created on npmjs.com with
+# "Bypass two-factor authentication" enabled (npmjs.com -> Access Tokens -> Granular).
+# The token lives in this repo's secret NPM_TOKEN; no OTP is ever typed here.
 on:
   push:
     tags: ['v*']
@@ -10,7 +10,7 @@ on:
 
 permissions:
   contents: read
-  id-token: write # the OIDC token npm exchanges for publish rights + provenance
+  id-token: write # provenance signing only; publish auth comes from NPM_TOKEN
 
 jobs:
   publish:
@@ -18,11 +18,10 @@ jobs:
     steps:
       - uses: actions/checkout@v4
 
-      # No registry-url: it would write an .npmrc with an empty _authToken, and npm
-      # must fall through to the OIDC exchange instead of a token.
       - uses: actions/setup-node@v4
         with:
           node-version: 24
+          registry-url: https://registry.npmjs.org
 
       - run: corepack enable
 
@@ -50,4 +49,6 @@ jobs:
 
       - name: publish
         if: steps.on-npm.outputs.exists == 'false'
+        env:
+          NODE_AUTH_TOKEN: ${{ secrets.NPM_TOKEN }}
         run: npm publish --access public --provenance
