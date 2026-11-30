@@ -18,10 +18,11 @@ jobs:
     steps:
       - uses: actions/checkout@v4
 
+      # No registry-url: it would write an .npmrc with an empty _authToken, and npm
+      # must fall through to the OIDC exchange instead of a token.
       - uses: actions/setup-node@v4
         with:
           node-version: 24
-          registry-url: https://registry.npmjs.org
 
       - run: corepack enable
 
