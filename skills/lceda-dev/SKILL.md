@@ -26,14 +26,19 @@ description: 嘉立创 EDA Pro（LCEDA）headless 开发流程与红线。当用
 
 一次完整改版走这条线：clean → 改设计 → `lceda_sch_netlist` 核对 →（GUI importChanges 后）`lceda_check nets` → `lceda_rules apply` → `lceda_route` → 重画总线/回流孔/重绑 → `lceda_pour rebuild` → `lceda_check drc/conn` → `lceda_export` → 保存并提交设计变更。
 
-**一步不绿就停下修，别带着坏基底往下做**：网表错着布线等于白布，网表错着铺铜等于白铺。
+**同一次改版全程用同一个会话**：一条改动就重开 `open` 要等约 90s，还会留下一份 headless 进程（下次 clean 才收）。会话只在开始时建、失败时重建。
+
+**一步不绿就停下修，别带着坏基底往下做**：网表错着布线等于白布，网表错着铺铜等于白铺。也不许为了凑绿去放宽规则（降线宽/间距、少连一根凑数）——那是让检查变绿，不是让板子变对。
 
 跟用户汇报时结论只说三选一：**全绿** / **哪条没绿**（带 `<workDir>/reports/` 里的具体数字）/ **测不了**（说明为什么、哪一步要他在 GUI 里做）。别把没测过的说成测过了；用户问「是不是好了」时，先把问题复述成可检验的判据（哪块板、哪个指标、阈值），再跑一次同一条命令对比。
+
+导出全绿也只是**交付物生成成功**，不等于可以投产：CAM/工厂 EQ、打样测试是另一道，由用户或工厂确认。
 
 ## 什么时候先问用户
 
 - 直接做：只读查询、`lceda_check`、`lceda_export`、建/关会话、规则读取。
-- 先说一句再动手：`lceda_route`（会清掉旧走线）、GUI 里 importChanges（会重排网表）、`lceda_report submit`（发到 GitHub）。
+- 先备份再动手：`lceda_route`（会清掉旧走线）、GUI 里 importChanges（会重排网表）——**先停下说一句**，并把板文件或整个工程目录复制到 `backup-<日期>/`。这两个操作没有 undo，插件里也没有还原工具。
+- 发到外部先问：`lceda_report submit`（写进 GitHub Issue）。
 - 工具自己会拒的场景不必再问，按报错处理：用户 GUI 开着时的写操作、跑不了的 headless 操作（返回 handoff 交用户 GUI）。
 
 ## 红线
