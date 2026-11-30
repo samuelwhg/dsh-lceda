@@ -96,7 +96,8 @@ export function soleProject(explicit?: string, dir = process.cwd()): string {
 
 let autoExe: string | undefined
 
-async function detectExe(): Promise<{ found?: string; tried: string[] }> {
+/** Auto-detected lceda-pro.exe (cached), plus every path that was probed. */
+export async function detectExe(): Promise<{ found?: string; tried: string[] }> {
   if (autoExe && (await firstExisting([autoExe])).found) return { found: autoExe, tried: [autoExe] }
   const hit = await firstExisting(exeCandidates(await driveRoots()))
   if (hit.found) autoExe = hit.found

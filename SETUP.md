@@ -72,6 +72,8 @@ dsh plugin --profile <profile> add /path/to/dsh-lceda
 装完 bundle 自带的 `cordis.patch.yml` 会插入 `id: dsh-lceda` 那一行，十个 `lceda_*` 工具和
 `lceda-dev` skill 随之出现——不要手加第二行。
 
+重启之后先在会话里输入 `/lceda-init`（见 §4）：它探测本机并补齐配置，多数情况不用手工配。
+
 ## 3 重启
 
 宿主插件和 skill 都在**进程启动时**加载，装完必须重启该 profile：
@@ -79,7 +81,12 @@ dsh plugin --profile <profile> add /path/to/dsh-lceda
 - `dsh web` 起的：前台 `Ctrl+C`，重新执行 `dsh web`
 - 桌面端：退出后重新打开
 
-## 4 配置：多数情况什么都不用写
+## 4 配置：先跑 `/lceda-init`，多数情况什么都不用写
+
+重启 profile 后在会话里输入 `/lceda-init`。它探测本机的 LCEDA exe、Java、Freerouting jar、
+Windows 可见的 SES 目录和当前工作区的 `.eprj3`，把**仍然为空**的配置字段写进 profile 里
+`id: dsh-lceda` 那一行（已填的不动），然后逐行报告——没问题就到此为止，下面只是它写不进去时
+需要手工补的情况。
 
 默认行为：
 

@@ -68,6 +68,31 @@ Two things bite people:
   `sesDirWin` copy for you, but `projectPath` / `freeroutingJar` should be paths that
   exist on this machine. `exePath` is auto-detected, so a D: or E: install is fine.
 
+## First config: `/lceda-init`
+
+After installing, restart the profile and type this in **any** session:
+
+```text
+/lceda-init
+```
+
+It does three things (a human action surface: no model message is created):
+
+1. probes this machine — `lceda-pro.exe`, Java (`javaBin`), a Freerouting jar, a Windows-visible
+   SES directory, and the `.eprj3` in the current workspace;
+2. writes the config fields that are **still empty** into the profile's `id: dsh-lceda` row
+   (values you set are never touched) — the plugin restarts once and the values apply;
+3. prints one line per finding, plus anything it needs you to fix.
+
+What it cannot find (say, no jar on this machine) lands under "needs fixing" with a download
+link; do that and run it again. Where the jar belongs and why the SES directory must live on the
+Windows side: see [SETUP.md](SETUP.md).
+
+**Commands are registered by the plugin**, so one install serves the whole profile and no project
+directory is involved — DSH has no "command file inside a project" mechanism. The project is
+still chosen by where the session runs. Skip this step if you only use read-only tools or already
+configured things by hand.
+
 ## Ask DSH to install it
 
 Paste this whole block into DeepSeek Harness (the agent needs shell access on the machine
@@ -80,8 +105,9 @@ the point where I can open a board.
 1. Ask which DSH profile to install into (if unsure, `ls ~/.dsh/profiles` and show me).
 2. Follow https://github.com/samuelwhg/dsh-lceda/blob/main/SETUP.md in order: prerequisites
    → install (`dsh plugin --profile <profile> add dsh-lceda`) → restart that profile.
-3. After the restart, run the five acceptance checks in SETUP.md and paste each actual
-   output back to me.
+3. After the restart, remind me to type `/lceda-init` myself (commands are a human surface,
+   you cannot run them), then run the five acceptance checks in SETUP.md and paste each
+   actual output back to me.
 4. If a check fails, `lceda_session {"action":"clean"}` and retry once; if it still fails,
    stop and quote the error verbatim instead of improvising.
 5. Stop before touching the design: write operations (lceda_run that mutates files,
@@ -94,6 +120,7 @@ The full checklist — prerequisites, configuration, acceptance, upgrade and uni
 
 ## Configuration
 
+Run `/lceda-init` first (see "First config") — it fills what it can detect on this machine; the manual settings below only cover the rest.
 Most projects need **no configuration at all**: run the session inside the project
 folder and the plugin uses the only `.eprj3` it finds there (at most two levels down),
 deriving its document ids. Set `projectPath` only when a workspace holds several
@@ -149,7 +176,7 @@ agent already has them.
 
 ## Quickstart
 
-1. Start the session in your project folder — nothing to configure unless the workspace holds several `.eprj3` files (set `projectPath` as above then). Leave `exePath` empty unless LCEDA Pro is installed somewhere unusual: `lceda_session list` names every path it searched when it cannot find the exe.
+1. Run `/lceda-init` first (previous section), then start the session in your project folder — nothing to configure unless the workspace holds several `.eprj3` files (set `projectPath` as above then). Leave `exePath` empty unless LCEDA Pro is installed somewhere unusual: `lceda_session list` names every path it searched when it cannot find the exe.
 2. `lceda_session` `{ "action": "list" }` — confirms the CLI handshake, no session opened yet.
 3. `lceda_session` `{ "action": "open" }` — opens the project headless, returns `sessionId`.
 4. `lceda_run` `{ "code": "return Object.keys(eda).filter(k => k.startsWith('pcb_'))" }` — the PCB API surface of your installed editor build.

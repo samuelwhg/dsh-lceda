@@ -38,3 +38,36 @@ describe('plugin wiring against real cordis', () => {
     expect(registered).toEqual([])
   })
 })
+
+/** `/lceda-init` is the one human setup surface: it must register, and be a no-op once config is filled. */
+describe('lceda-init command against real cordis', () => {
+  it('registers the command and reports a ready config without writing', async () => {
+    const commands: Array<{ name: string; handler: () => Promise<{ kind: string; text: string }> }> = []
+    const ctx = new Context()
+    ctx.plugin((c: Context) => {
+      const commandsService = c.provide('commands' as never, {
+        register: (command: { name: string; handler: () => Promise<{ kind: string; text: string }> }) => {
+          commands.push(command)
+          return () => { commands.splice(commands.indexOf(command), 1) }
+        },
+      } as never)
+      const tools = c.provide('tools' as never, { register: () => {} } as never)
+      c.effect(() => () => { commandsService(); tools() })
+    })
+    await new Promise((r) => setTimeout(r, 10))
+
+    const configured = { freeroutingJar: '/x/freerouting.jar', sesDirWin: 'D:\\lceda-ses' }
+    const fork = ctx.plugin({ inject, apply } as never, Config(configured as never) as never)
+    await new Promise((r) => setTimeout(r, 30))
+    expect(commands.map((c) => c.name)).toEqual(['lceda-init'])
+
+    const result = await commands[0].handler()
+    expect(result.kind).toBe('success')
+    expect(result.text).toContain('配置无需改动')
+    expect(result.text).toContain('/x/freerouting.jar')
+
+    await fork.dispose()
+    await new Promise((r) => setTimeout(r, 10))
+    expect(commands).toEqual([])
+  })
+})

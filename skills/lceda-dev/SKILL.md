@@ -15,6 +15,8 @@ description: 嘉立创 EDA Pro（LCEDA）headless 开发流程与红线。当用
 
 工程路径不用手配：会话开在工程文件夹里，插件就用那里唯一的 `.eprj3`（有多个时才需要 `projectPath`）；`pcbUuid`/`schUuid` 留空时自动取工程文件里的第一块板 / 第一张原理图页。
 
+环境缺东西（`lceda_route` 报缺 `freeroutingJar`/`sesDirWin`）时让**用户**输入 `/lceda-init`：它探测本机并补齐配置，是人操作面，你代不了。
+
 ## 从哪开始
 
 | 现在的状态 | 第一步 | 算完的条件 |

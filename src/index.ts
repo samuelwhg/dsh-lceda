@@ -28,6 +28,7 @@ import type { ConnPad, ConnSeg, ConnVia } from './decode'
 import { checkPreset, DEFAULT_PRESET, netKind, planFor } from './rules'
 import type { Preset } from './rules'
 import { hostPlugins, lcedaPreset } from './preset'
+import { planSetup } from './setup'
 
 type Json = null | boolean | number | string | Json[] | { [k: string]: Json }
 
@@ -198,6 +199,49 @@ function jsonRender(_args: unknown, value: unknown) {
   return [{ type: 'text' as const, text: text.length > 6000 ? text.slice(0, 6000) + '\n…(truncated)' : text }]
 }
 
+interface CommandsLike {
+  register: (command: {
+    name: string
+    description: string
+    handler: () => Promise<{ kind: 'success' | 'error'; text: string }>
+  }) => () => void
+}
+
+interface ConfigEditorLike {
+  edit: (entry: unknown, change: (current: Record<string, unknown>) => Record<string, unknown>) => Promise<unknown>
+}
+
+/** Persist the fields setup filled in, through the profile's config editor (never by rewriting the patch file). */
+async function saveSetup(ctx: Context, writes: Record<string, unknown>): Promise<string> {
+  const editor = (ctx as unknown as { get?: (name: string) => unknown }).get?.('configEditor') as ConfigEditorLike | undefined
+  const entry = (ctx as unknown as { fiber?: { entry?: unknown } }).fiber?.entry
+  const keys = Object.keys(writes)
+  if (!editor || entry === undefined) {
+    throw new Error(
+      `this profile cannot save configuration; set these keys in the "id: dsh-lceda" row by hand: ${keys.map((k) => `${k}: ${String(writes[k])}`).join(', ')}`,
+    )
+  }
+  await editor.edit(entry, (current) => ({ ...current, ...writes }))
+  return keys.join(', ')
+}
+
+/** Report from `/lceda-init`: what this machine has, what was written, and the one next step. */
+async function initText(ctx: Context, cfg: ConfigShape): Promise<string> {
+  const r = await planSetup(cfg)
+  const lines = ['lceda 环境自检：']
+  lines.push(`- LCEDA exe: ${r.exe ?? '未找到'}`)
+  lines.push(`- Java (javaBin=${cfg.javaBin}): ${r.java ?? '起不来'}`)
+  lines.push(`- Freerouting: ${r.jar ?? '未找到'}`)
+  lines.push(`- SES 目录: ${r.sesDirWin ?? '未找到'}`)
+  lines.push(`- 工程: ${r.project ?? '没有（在工程目录里开会话）'}`)
+  const writes = { ...r.writes } as Record<string, unknown>
+  if (Object.keys(writes).length) lines.push(`写入配置：${await saveSetup(ctx, writes)}（插件会重启一次，之后直接生效）`)
+  else lines.push('配置无需改动。')
+  if (r.problems.length) lines.push('', '需要处理：', ...r.problems.map((p) => `- ${p}`))
+  else lines.push('', '下一步：lceda_session {"action":"open"} 开会话；之后照常提需求。')
+  return lines.join('\n')
+}
+
 export function apply(ctx: Context, config: ConfigShape): void {
   const cfg = config
 
@@ -312,6 +356,26 @@ export function apply(ctx: Context, config: ConfigShape): void {
     } catch (e) {
       console.warn(`dsh-lceda: skill lceda-dev not registered: ${String((e as Error).message)}`)
     }
+  })
+
+  // `/lceda-init`: the one setup step a fresh install needs — fills the empty config fields from this machine.
+  ctx.inject(['commands'], (cctx) => {
+    const commands = (cctx as unknown as { commands: CommandsLike }).commands
+    cctx.effect(
+      () =>
+        commands.register({
+          name: 'lceda-init',
+          description: 'Detect LCEDA, Java and Freerouting on this machine and fill the empty dsh-lceda config fields',
+          handler: async () => {
+            try {
+              return { kind: 'success', text: await initText(cctx, cfg) }
+            } catch (e) {
+              return { kind: 'error', text: `lceda-init failed: ${String((e as Error).message)}` }
+            }
+          },
+        }),
+      'dsh-lceda command lceda-init',
+    )
   })
 
   // Presets cannot inherit, so the shipped one copies the host's `standard` plugin list at activation.
@@ -471,7 +535,7 @@ return out;`
     },
     output: { schema: { type: 'object', additionalProperties: true }, render: jsonRender },
     async execute(args) {
-      if (!cfg.freeroutingJar || !cfg.sesDirWin) throw new Error('lceda_route requires config freeroutingJar and sesDirWin (see README.md#configuration)')
+      if (!cfg.freeroutingJar || !cfg.sesDirWin) throw new Error('lceda_route requires config freeroutingJar and sesDirWin: run /lceda-init to fill them from this machine (see README.md#configuration)')
       await guardGui(cfg)
       const dir = args.workDir ?? cfg.workDir
       fs.mkdirSync(dir, { recursive: true })

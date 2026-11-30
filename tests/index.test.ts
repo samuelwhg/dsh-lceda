@@ -28,6 +28,7 @@ function fakeCtx() {
   const tools: Record<string, { execute: (args: Record<string, unknown>) => Promise<unknown> }> = {}
   const skills: Array<{ name: string; description?: string; source?: string; content: string; resourceBase?: { kind: string; path: string } }> = []
   const presets: Array<{ id: string; name?: string; plugins: Array<Record<string, unknown>> }> = []
+  const commands: Array<{ name: string }> = []
   const disposers: Array<() => unknown> = []
   // A host that ships the `standard` preset, like the web bundle does.
   const standardRow = { options: { name: '@deepseek-ai/dsh-agent-preset', config: { id: 'standard', order: 1, plugins: [{ id: 'persona', name: '@deepseek-ai/dsh-persona', config: { prefix: 'base' } }, { id: 'tool-fs', name: '@deepseek-ai/dsh-tool-fs' }] } } }
@@ -65,6 +66,7 @@ function fakeCtx() {
     tools,
     skills,
     presets,
+    commands,
     disposers,
     host,
     ctx: {
@@ -73,6 +75,7 @@ function fakeCtx() {
       inject: (_deps: string[], cb: (c: unknown) => void) =>
         cb({
           skills: { register: (s: never) => { skills.push(s); return () => {} } },
+          commands: { register: (c: never) => { commands.push(c as { name: string }); return () => {} } },
           agentPresets,
           loader,
           effect,
