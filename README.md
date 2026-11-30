@@ -55,7 +55,7 @@ Optional, only when you use that feature:
 | what | needed by | note |
 | --- | --- | --- |
 | Java (`javaBin`, default `java`) | `lceda_route` | `java -version`; any JRE 17+ runs Freerouting |
-| `freeroutingJar` + `sesDirWin` | `lceda_route` | jar downloaded by you; `sesDirWin` must be a Windows-visible dir |
+| `freeroutingJar` + `sesDirWin` | `lceda_route` | jar downloaded by you; `sesDirWin` must be a Windows-visible dir — placement is in [SETUP.md](SETUP.md) |
 | `gh` (authenticated) | `lceda_report submit` | without it `submit` returns a pre-filled issue link |
 | network | nothing | the plugin never opens a socket; only your own `gh` talks to GitHub |
 

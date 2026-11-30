@@ -48,7 +48,7 @@ dsh plugin --profile <profile> add /path/to/dsh-lceda
 | 项 | 谁需要 | 说明 |
 | --- | --- | --- |
 | Java（`javaBin`，默认 `java`） | `lceda_route` | `java -version`；JRE 17+ 就能跑 Freerouting |
-| `freeroutingJar` + `sesDirWin` | `lceda_route` | jar 自己下载；`sesDirWin` 必须是 Windows 可见目录 |
+| `freeroutingJar` + `sesDirWin` | `lceda_route` | jar 自己下载；`sesDirWin` 必须是 Windows 可见目录—放法见 [SETUP.md](SETUP.md) 的「自动化布线的环境」 |
 | `gh`（已登录） | `lceda_report submit` | 没装时 `submit` 返回预填 issue 链接 |
 | 网络 | 不需要 | 插件从不发请求；只有你自己的 `gh` 会连 GitHub |
 

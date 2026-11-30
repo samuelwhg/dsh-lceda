@@ -16,11 +16,45 @@
 
 | 项 | 谁需要 | 说明 |
 | --- | --- | --- |
-| Java 17+ | `lceda_route` | `java -version` |
-| `freeroutingJar` + `sesDirWin` | `lceda_route` | jar 自己下载；`sesDirWin` 必须是 Windows 可见目录 |
+| Java | `lceda_route` | `java -version`；本机在 Temurin 25 上验过 |
+| Freerouting jar + SES 目录 | `lceda_route` | 见下节「自动化布线的环境」 |
 | 已登录的 `gh` | `lceda_report submit` | 没装也能用，只是 submit 返回预填好的 issue 链接 |
 
 插件自身不发网络请求。
+
+### 自动化布线（`lceda_route`）的环境
+
+一次布线是：导出 DSN → `java -jar freerouting.jar -de board.dsn -do board.ses -mp <passes>
+--gui.enabled=false` → 把 SES 拷到 Windows 可见目录 → LCEDA 导入。jar 和 SES 目录在两侧，
+约束不一样：
+
+- **jar 在 DSH 这一侧读**——WSL 里是 Linux 的 `java` 去读它，所以放在 Linux 文件系统里
+  （不要放 `/mnt/*`，跨盘 I/O 慢）。放插件自己的目录，别放别的插件的目录：
+  `~/.local/share/dsh-lceda/freerouting/freerouting-<版本>.jar`。宿主是原生 Windows 时
+  改成 `D:\tools\freerouting\freerouting-<版本>.jar` 这类本机路径。
+  jar 从 [freerouting releases](https://github.com/freerouting/freerouting/releases) 下，
+  64MB，不进仓库也不进 npm 包。
+- **SES 目录在 Windows 那一侧读**——LCEDA 是 Windows 程序，从它导入 SES，所以必须是
+  Windows 可见目录，且单独一个、不和工程混：例 `D:\lceda-ses`（WSL 下插件自动翻译成
+  `/mnt/d/lceda-ses`）。
+- `javaBin` 默认 `java`。**不要**指成 `java.exe`——那会变成 Windows 进程去读一个 Linux
+  路径上的 jar。
+
+配置写进 `<profile>/cordis.patch.yml` 已有的 `id: dsh-lceda` 行：
+
+```yaml
+config:
+  freeroutingJar: /home/hg/.local/share/dsh-lceda/freerouting/freerouting-2.5.0.jar
+  sesDirWin: D:\lceda-ses
+```
+
+上面的取值就是一台 WSL + Windows LCEDA 机器的实际配置：jar 在 WSL 侧（本机与 dsh-kicad
+的 jar 是同一份 inode，不占双份空间），SES 目录在 D:。
+
+**第一次验证**：先把工程复制一份备份，在副本上 `lceda_route {"passes":5}`，看返回的
+`tracks` / `vias` 是否为正、`unrouted` 是否合理。失败时看返回里 `log` 指向的
+`freerouting.log`：起不来是 `javaBin` 指错了；跑超时调 `routeTimeoutMs`（默认 900000，
+15 分钟）；导入 0 条线通常是 SES 没落到 Windows 目录。
 
 ## 2 安装
 
