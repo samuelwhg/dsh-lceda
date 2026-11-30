@@ -151,7 +151,7 @@ profile row that installed the plugin, under the same `id` the bundle inserted:
 | `freeroutingJar` | *(empty)* | Freerouting jar; required by `lceda_route` |
 | `javaBin` | `java` | Java binary for Freerouting |
 | `sesDirWin` | *(empty)* | Windows-visible dir where `board.ses` is placed for import; required by `lceda_route` |
-| `workDir` | `.dsh-lceda` | Local dir for DSN/SES/export artifacts, relative to the session workspace |
+| `workDir` | `.dsh-lceda` | Local dir for DSN/SES/export artifacts, relative to the session workspace; without one, beside the project |
 | `invokeTimeoutMs` | `120000` | default per-invoke budget |
 | `routeTimeoutMs` | `900000` | Freerouting budget |
 | `reportRepo` | `samuelwhg/dsh-lceda` | GitHub `owner/name` that `lceda_report submit` files into; empty disables submission |

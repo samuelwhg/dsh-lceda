@@ -221,6 +221,22 @@ describe('project resolution', () => {
     expect(existsSync(join(dir, '.dsh-lceda', 'exports'))).toBe(true)
   })
 
+  it('writes artifacts beside the project when no session workspace is available', async () => {
+    const dir = mkdtempSync(join(tmpdir(), 'lceda-wp-'))
+    const project = join(dir, 'board.eprj3')
+    writeFileSync(project, JSON.stringify({ profile: { pcbs: { b: {} }, sheets: { s: {} } } }))
+    spawnMock.mockImplementation(() => cliChild({ ok: true, value: [] }))
+    const { ctx, tools } = fakeCtx()
+    // no workingDirectory service: launched outside the workspace, cwd is somewhere else
+    apply(ctx as never, Config({ projectPath: project, exePath: process.execPath, workDir: '.dsh-lceda' } as never))
+
+    await (tools.lceda_export.execute as (a: unknown, e?: unknown) => Promise<unknown>)(
+      { kinds: ['bom'], session: 's1' },
+      { agent: {} },
+    )
+    expect(existsSync(join(dir, '.dsh-lceda', 'exports'))).toBe(true)
+  })
+
   it('degrades lceda_rules when the DRC canvas subscription is missing', async () => {
     spawnMock.mockImplementation(() => cliChild({ ok: false, error: { message: '指定的主题消息在对应的画布内没有相关订阅' } }))
     const { ctx, tools } = fakeCtx()

@@ -134,7 +134,7 @@ jar 该放哪、SES 目录为什么必须在 Windows 侧，见 [SETUP.md](SETUP.
 | `freeroutingJar` | *（空）* | Freerouting jar，`lceda_route` 必需 |
 | `javaBin` | `java` | Freerouting 用的 Java |
 | `sesDirWin` | *（空）* | 导入用的 `board.ses` 落盘目录（Windows 可见），`lceda_route` 必需 |
-| `workDir` | `.dsh-lceda` | DSN/SES/导出产物的本地目录，相对会话工作区 |
+| `workDir` | `.dsh-lceda` | DSN/SES/导出产物的本地目录，相对会话工作区；拿不到会话目录时放在工程目录旁 |
 | `invokeTimeoutMs` | `120000` | 单次 invoke 默认预算 |
 | `routeTimeoutMs` | `900000` | Freerouting 预算 |
 | `reportRepo` | `samuelwhg/dsh-lceda` | `lceda_report submit` 上报到的 GitHub `owner/name`；留空即关闭上报 |

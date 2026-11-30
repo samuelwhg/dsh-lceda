@@ -163,9 +163,14 @@ function workspaceLabel(): string {
   return dir ? `the session workspace (${dir})` : 'the workspace (cwd)'
 }
 
-/** Artifacts go where the docs promise: a relative workDir resolves under the session workspace. */
+/**
+ * Artifacts go where the docs promise: a relative workDir resolves under the session workspace.
+ * Without one, the project's own folder wins over cwd — a server started elsewhere must not
+ * scatter reports into its launch directory.
+ */
 function workDirOf(cfg: ConfigShape): string {
-  return path.resolve(projectScope.getStore()?.dir ?? process.cwd(), cfg.workDir)
+  const base = projectScope.getStore()?.dir ?? path.dirname(projectOf(cfg) || '.')
+  return path.resolve(base, cfg.workDir)
 }
 
 /**
