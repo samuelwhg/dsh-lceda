@@ -44,12 +44,12 @@
 
 ```yaml
 config:
-  freeroutingJar: /home/hg/.local/share/dsh-lceda/freerouting/freerouting-2.5.0.jar
+  freeroutingJar: /home/<你>/.local/share/dsh-lceda/freerouting/freerouting-2.5.0.jar
   sesDirWin: D:\lceda-ses
 ```
 
-上面的取值就是一台 WSL + Windows LCEDA 机器的实际配置：jar 在 WSL 侧（本机与 dsh-kicad
-的 jar 是同一份 inode，不占双份空间），SES 目录在 D:。
+jar 放 WSL 侧自己的目录（别放 `/mnt/*`：那是 Windows 文件系统，读起来慢），SES 目录放
+Windows 能读到的盘；`lceda_setup` 探测到 jar 时会自动填这个字段。
 
 **第一次验证**：先把工程复制一份备份，在副本上 `lceda_route {"passes":5}`，看返回的
 `tracks` / `vias` 是否为正、`unrouted` 是否合理。失败时看返回里 `log` 指向的
