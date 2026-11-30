@@ -51,4 +51,17 @@ jobs:
         if: steps.on-npm.outputs.exists == 'false'
         env:
           NODE_AUTH_TOKEN: ${{ secrets.NPM_TOKEN }}
-        run: npm publish --access public --provenance
+        run: |
+          npm whoami
+          npm publish --access public --provenance
+          # 发布命令返回 0 不等于版本真的到了 registry（曾经静默成功过一次）：回查确认。
+          v="$(node -p 'require("./package.json").version')"
+          for i in $(seq 1 12); do
+            if npm view "dsh-lceda@$v" version >/dev/null 2>&1; then
+              echo "verified dsh-lceda@$v on the registry"
+              exit 0
+            fi
+            sleep 5
+          done
+          echo "publish exited 0 but dsh-lceda@$v is not on the registry" >&2
+          exit 1
