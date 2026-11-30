@@ -1,6 +1,6 @@
 {
   "name": "dsh-lceda",
-  "version": "0.1.2",
+  "version": "0.1.3",
   "description": "DSH plugin for LCEDA Pro (JLCEDA) headless development: sessions, editor JS, autoroute via Freerouting, DRC/netlist/connectivity checks, copper pour, schematic wires, manufacturing exports.",
   "type": "module",
   "main": "lib/index.js",
